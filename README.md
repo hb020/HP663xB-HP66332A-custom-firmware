@@ -1,9 +1,10 @@
-# HP663xB-HP66332A-stuff  <!-- omit in toc -->
+# HP663xB/HP66332A additions  <!-- omit in toc -->
 
 - [Goal of the repository](#goal-of-the-repository)
+- [New ROM with more functionality](#new-rom-with-more-functionality)
   - [Status of the work on the ROM](#status-of-the-work-on-the-rom)
-- [Extended ROM, Rebuilding the HP 663xB and 66332A firmware](#extended-rom-rebuilding-the-hp-663xb-and-66332a-firmware)
-  - [What does this firmware bring](#what-does-this-firmware-bring)
+  - [Stock firmware](#stock-firmware)
+  - [What does this new firmware bring](#what-does-this-new-firmware-bring)
     - [1) Transparent 4 quadrant voltage control](#1-transparent-4-quadrant-voltage-control)
       - [Relay polarity mode: `OUTP:REL:POL NORM|REV|AUTO`](#relay-polarity-mode-outprelpol-normrevauto)
       - [Signed current and voltage (when in AUTO mode)](#signed-current-and-voltage-when-in-auto-mode)
@@ -21,13 +22,26 @@
 
 # Goal of the repository
 
-Work on NVRAM and ROMs of the HPAK 663xB / 66332A (and other compatible models)
+This repo holds work on NVRAM and the ROMs of the HPAK 663xB / 66332A (and other compatible models)
 
 The HP/Agilent/Keysight 663xB and 66332A power supplies are quite popular because of their capability to source and sink current. With the relay option (opt 760) [see my version here](https://github.com/hb020/HP6632B_relay_board), they can even become 4 quadrant power supplies. 
 
-This repository is about the reverse engineering and enhancing of the firmware.
+# New ROM with more functionality
 
-There are 2 main firmwares:
+**You do not need a disassembly, decompiled C, TSV files, or Ghidra to build the target binaries.** Each builder verifies its own stock ROM, assembles the added functionality, and splices it into a copy. The two stock ROMs are not interchangeable.
+
+This new ROM provides 2 main additions:
+
+- [1) Transparent 4 quadrant voltage control](#1-transparent-4-quadrant-voltage-control)
+- [2) Front-panel voltage limits](#2-front-panel-voltage-limits)
+
+## Status of the work on the ROM
+
+**TESTED on 6634B, test on 66332A TODO**
+
+## Stock firmware
+
+There are 2 main stock firmwares:
 * for the "System DC Power Supply" versions, like the 6631B, 6632B, 6633B, 6634B: latest official firmware is [A.01.04](663xB/663xB-A.01.04.BIN)
 * for the "Dynamic Measurement DC Source" versions, like the 66332A: latest official firmware is [A.01.03](66332A/66332A-A.01.03.BIN)
 
@@ -55,16 +69,7 @@ These firmwares are also used on other PSUs from the same era:
 
 Not all support the same options, wattage or sink capabilities. It is possible to transform a 6632B into a 66332A, see [here](https://nicolas.tv/blog/6632b-to-66332a-mod).
 
-## Status of the work on the ROM
-
-**TESTED on 6634B, test on 66332A TODO**
-
-
-# Extended ROM, Rebuilding the HP 663xB and 66332A firmware
-
-**You do not need a disassembly, decompiled C, TSV files, or Ghidra to build the target binaries.** Each builder verifies its own stock ROM, assembles the added functionality, and splices it into a copy. The two stock ROMs are not interchangeable.
-
-## What does this firmware bring
+## What does this new firmware bring
 
 ### 1) Transparent 4 quadrant voltage control
 
@@ -152,11 +157,9 @@ There is only one current setpoint, and the stock range check keeps it positive.
 
 **Without Option 760:** signs are as in the stock firmware, and `OUTP:REL:POL` returns −241. See *Other changes* above for the two exceptions.
 
-Two things I have not traced: how a zero setpoint in `REV` is displayed (it may show as −0), and what `OUTP:REL OFF` does to the applied polarity.
-
 ### 2) Front-panel voltage limits
 
-This allows easy manual voltage control between 2 manually set limits, without risking shooting above or below.
+This allows easy manual voltage control between 2 manually set limits, without risking shooting above or below when using the knob.
 
 Press **Shift-Voltage (OV)** and scroll past the stock protection items to **`VLIM:LO`** and **`VLIM:HI`**. Open an item to see its current value; enter a voltage and press **Enter** to change it. Setting a limit does **not** move the output. For example, set LO to `2.000` and HI to `5.000` to restrict subsequent front-panel `VOLT` changes to 2–5 V.
 
