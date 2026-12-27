@@ -19,11 +19,15 @@ vl_lo_label:
 vl_hi_label:
         .word   86,76,73,77,58,72,73,0
 ; OUTP:REL:POL choices (SCPI parser and front-panel RELAY item share them):
-; {keyword list, value list}. Keywords are "short\0long-suffix\0".
+; {keyword list, value list, panel text list}. Keywords are
+; "short\0long-suffix\0". The panel counts choices from the keyword list but
+; shows text[index], so all three lists need the AUTO entry.
 pol_sstr:
         .word   STR_NORM, STR_REV, pol_auto, 0
 pol_vals:
         .word   0, 1, 2
+pol_disp:
+        .word   DISP_NORM, DISP_REV, pol_auto, 0
 ; OUTP:REL:POL? response table, indexed by sv_pol_q's value (no value list).
 pol_qdesc:
         .word   pol_qstr, 0

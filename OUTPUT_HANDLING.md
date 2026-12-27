@@ -351,7 +351,7 @@ This was implemented as a proof-of-concept firmware revision **A.02.03**:
 | [patch/signed_voltage.s](66332A/patch/signed_voltage.s) | Model-specific source plus the shared includes ([panel_limits.inc](common/panel_limits.inc), [relay_mode.inc](common/relay_mode.inc), [panel_menu.inc](common/panel_menu.inc)): 755 words at `0xD400..0xD6F2` |
 | [patch/build_a0203.py](66332A/patch/build_a0203.py) | Assembles, checks and splices; writes the image and [patch_log.txt](66332A/patch/build/patch_log.txt) |
 | [patch/build/](66332A/patch/build) | `signed_voltage.bin` (cached code blob), `signed_voltage.lst` (objdump listing), `symbols.json`, `patch_log.txt` |
-| [66332A-A.02.03.BIN](66332A/66332A-A.02.03.BIN) | Patched image, SHA-256 `1f55346ee97cc39cb40726c0843fc424eac9e0b97cf31c2565ec662786971cac` |
+| [66332A-A.02.03.BIN](66332A/66332A-A.02.03.BIN) | Patched image, SHA-256 `bcab62cc757890825f9348e484e6b3b0b6de54a43854aa136d47a744d610e588` |
 | [patch/verify/](66332A/patch/verify) | Ghidra disassembly verifier, Ghidra emulation harness, listing cross-check, [saved results](66332A/patch/verify/results) |
 
 **The image has not been programmed into a device or run on an instrument.** The evidence below is static analysis plus Ghidra p-code emulation of the patched routines. The original `66332A-A.01.03.BIN` is unchanged (SHA-256 `187d6ec1…fc82f`).
@@ -447,7 +447,7 @@ Each splice is one ROM word and the builder asserts its old value. The [generate
 | Front-panel meter getters, V (DC, MAX, MIN, HIGH, LOW) | `BC9A`, `BCA4`, `BCAE`, `BCB8`, `BCC2` |
 | Front-panel meter getters, I (DC, MAX, MIN, HIGH, LOW) | `BC9B`, `BC9F`, `BCA9`, `BCB3`, `BCBD` |
 | `OUTP:REL:POL` setter / query / response table | `1F94`, `1F97`, `1F90` |
-| `.cinit` choice table `0x880103` (strings, values) | `B959`, `B95A` |
+| `.cinit` choice table `0x880103` (keywords, values, panel text) | `B959`, `B95A`, `B95B` |
 | `.cinit` front-panel `RELAY` polarity object (getter, setter) | `BECE`, `BECF` |
 | COMP `POL` calls of the stock setter `FUN_5B14` | `0A7E`, `0A83` |
 | Revision strings | `BE2E`, `C546..C54C` |
@@ -605,7 +605,7 @@ make MAKEINFO=true -j8 && make MAKEINFO=true install
 From the `66332A/` directory:
 
 ```sh
-TIC4X_PREFIX="$PWD/tools/tic4x-coff-binutils-2.43.1/bin/tic4x-coff-" python3 patch/build_a0203.py   # or tic4x-coff-as/ld on PATH
+python3 patch/build_a0203.py               # bundled tools/ toolchain; override with --prefix or TIC4X_PREFIX
 python3 patch/build_a0203.py --use-cache    # no toolchain: reuse patch/build/signed_voltage.bin
 ```
 
@@ -691,7 +691,7 @@ The saved outputs are in [patch/verify/results](66332A/patch/verify/results). Wi
    ```text
    INFO return-address corrections (CALL pushes inst_next in byte units): 2457
    INFO memory faults: none
-   RESULT PASS (395 passed, 0 failed)
+   RESULT PASS (396 passed, 0 failed)
    ```
    The [shared panel cases](66332A/patch/verify/PanelLimitChecks.java) exercise both option states: menu availability, ordered limits, Enter, arrows and knob detents inside and outside the window, the exact-bound/no-flash case, tick wrap and preservation of genuine protection. They also exercise the front-panel reset descriptor, signed recall, unrestricted SCPI `VOLT`, and the ordinary no-limit range error.
 4. **Image diff:** 811 changed words: 755 at `0xD400..0xD6F2`, plus the 56 splice, data and revision words in the [build log](66332A/patch/build/patch_log.txt). The stock image is unchanged.

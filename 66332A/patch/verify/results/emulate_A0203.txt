@@ -261,18 +261,19 @@ PASS save complete record 1/1
 PASS recall idle 1/1
 PASS recalled VOLT:TRIG? 1/1
 PASS re-save idle sign 1/1
-PASS cinit choice table -> pol_sstr / pol_vals
+PASS cinit choice table -> pol_sstr / pol_vals / pol_disp
 PASS cinit panel RELAY polarity object -> sv_pol_mget / sv_pol_apply
 PASS parser keywords NORM/REV/AUTO with values 0/1/2
 PASS query strings NORM/REV/AUTO_NORM/AUTO_REV
+PASS panel RELAY texts NORM/REV/AUTO
 PASS OUTP:REL:POL? -> NORM
-PASS panel RELAY polarity index 0
+PASS panel RELAY polarity index 0 shows NORM
 PASS OUTP:REL:POL? -> REV
-PASS panel RELAY polarity index 1
+PASS panel RELAY polarity index 1 shows REV
 PASS OUTP:REL:POL? -> AUTO_NORM
-PASS panel RELAY polarity index 2
+PASS panel RELAY polarity index 2 shows AUTO
 PASS OUTP:REL:POL? -> AUTO_REV
-PASS panel RELAY polarity index 2
+PASS panel RELAY polarity index 2 shows AUTO
 PASS absent OUTP:REL:POL NORM -> -35, nothing changed
 PASS absent OUTP:REL:POL NORM (AUTO stored) -> -35, nothing changed
 PASS absent OUTP:REL:POL REV -> -35, nothing changed
@@ -396,4 +397,4 @@ PASS VLIM option=2: reset clears limits and flash
 PASS VLIM option=2: default over-model Enter remains an error
 INFO return-address corrections (CALL pushes inst_next in byte units): 2457
 INFO memory faults: none
-RESULT PASS (395 passed, 0 failed)
+RESULT PASS (396 passed, 0 failed)

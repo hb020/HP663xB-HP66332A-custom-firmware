@@ -45,7 +45,7 @@ RAM_HOOKS = {
     0x88051B: (0x31DF, "sv_mtr_min"), 0x880521: (0x31B2, "sv_mtr_high"),
     0x880527: (0x31C1, "sv_mtr_low"),
     # OUTP:REL:POL choice table and front-panel RELAY polarity item
-    0x880103: (0x134A, "pol_sstr"), 0x880104: (0x134D, "pol_vals"),
+    0x880103: (0x134A, "pol_sstr"), 0x880104: (0x134D, "pol_vals"), 0x880105: (0x134F, "pol_disp"),
     0x8819ED: (0x5B60, "sv_pol_mget"), 0x8819EE: (0x5B71, "sv_pol_apply"),
 }
 # COMP POL 0/1 call the stock polarity setter; route through sv_pol_apply (leaves AUTO).
@@ -148,6 +148,9 @@ def main():
         require(neg == ((pos & 0xff000000) | (-pos & 0xffffff)), f"incorrect negative Vmax for {pos:#x}")
     require(ram(0x881B61) == 0x881B59 and ram(0x881B62) == 0x880441, "wrong panel object")
     require(ram(0x881A07) == 0xFF7FFFFF, "wrong polarity mask")
+    disp = syms["pol_disp"] - BASE
+    require(words[0x134F:0x1352] == (code[disp], code[disp + 1], 0),
+            "pol_disp NORM/REV differ from the stock panel text list 0x134F")
     require(ram(0x8800DA) == 0x8806D2 and ram(0x8800FA) == 0x8806DF, "wrong version pointers")
     require({i for i, w in enumerate(words) if w == CALL | 0x77CD} == TRIGGERS, "trigger caller mismatch")
 

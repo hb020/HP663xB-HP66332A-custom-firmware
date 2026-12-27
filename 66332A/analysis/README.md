@@ -87,7 +87,7 @@ Original SHA-256: `187d6ec1519be3da28678c3fdec4fd9eba6dbb97b11d05023873309e495fc
 | Path | Content |
 |---|---|
 | [patch/signed_voltage.s](../patch/signed_voltage.s) | TMS320C3x source of the added code |
-| [patch/build_a0203.py](../patch/build_a0203.py) | Build and splice script with assertions. It needs GNU binutils `tic4x-coff`; `--use-cache` reuses the saved blob in [patch/build](../patch/build) |
+| [patch/build_a0203.py](../patch/build_a0203.py) | Build and splice script with assertions. It needs GNU binutils `tic4x-coff` (default: the bundled [tools/tic4x-coff-binutils-2.43.1](../tools/tic4x-coff-binutils-2.43.1); override with `--prefix` or `TIC4X_PREFIX`); `--use-cache` reuses the saved blob in [patch/build](../patch/build) |
 | [patch/verify](../patch/verify) | Ghidra headless disassembly verifier and emulation harness, objdump cross-check, saved results |
 
 [`patch/build/`](../patch/build) is created by the first builder run with the `tic4x-coff` toolchain. It holds the code blob, objdump listing, `symbols.json` and `patch_log.txt`; only after that run is `--use-cache` available. [`patch/verify/results/`](../patch/verify/results) is created by the verification commands in [OUTPUT_HANDLING.md](../../OUTPUT_HANDLING.md#building), which need `patch/build/symbols.json`.

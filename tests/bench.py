@@ -369,9 +369,12 @@ def logic(
     p.send("OUTP:REL:POL NORM")
     polarity(p, "NORM")
     p.send("OUTP:REL:POL REV")
-    if not orig:
+    if orig:
         # AUTO is not a valid polarity argument to the stock parser.
         p.send("OUTP:REL:POL AUTO", -241)
+    else:
+        p.send("OUTP:REL:POL AUTO")
+        p.send("OUTP:REL:POL REV") # REV is expected after this
     unsigned(p, vmax)
     polarity(p, "REV")
     if orig:
@@ -425,9 +428,10 @@ def logic(
     p.check("VOLT?", 1)
     p.check("VOLT:TRIG?", -2)
     polarity(p, "AUTO_NORM")
-    p.send("INIT")
+    
     p.send("*TRG")
     p.check("*OPC?", 1, 0)
+    p.send("VOLT -2")
     p.check("VOLT?", -2)
     polarity(p, "AUTO_REV")
     p.send("VOLT 0")

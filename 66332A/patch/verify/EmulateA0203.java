@@ -724,8 +724,9 @@ public class EmulateA0203 extends PanelLimitChecks {
         long ERR_HW = 0xFFFFFFDDL;   // -35, stock "Hardware missing"
         reset(1);
         long cfgAuto = rd(CONFIG), cfgManual = cfgAuto & ~autoMask;
-        check("cinit choice table -> pol_sstr / pol_vals",
-            rd(POL_TABLE) == sym("pol_sstr") && rd(POL_TABLE + 1) == sym("pol_vals"), Long.toHexString(rd(POL_TABLE)));
+        check("cinit choice table -> pol_sstr / pol_vals / pol_disp",
+            rd(POL_TABLE) == sym("pol_sstr") && rd(POL_TABLE + 1) == sym("pol_vals") && rd(POL_TABLE + 2) == sym("pol_disp"),
+            Long.toHexString(rd(POL_TABLE)));
         check("cinit panel RELAY polarity object -> sv_pol_mget / sv_pol_apply",
             rd(POL_MENU) == sym("sv_pol_mget") && rd(POL_MENU + 1) == sym("sv_pol_apply"), "");
         String[] keys = new String[3];
@@ -738,6 +739,12 @@ public class EmulateA0203 extends PanelLimitChecks {
         boolean qok = rd(sym("pol_qdesc")) == sym("pol_qstr") && rd(sym("pol_qdesc") + 1) == 0 && rd(sym("pol_qstr") + 4) == 0;
         for (int i = 0; i < 4; i++) qok &= romString(rd(sym("pol_qstr") + i)).equals(answers[i]);
         check("query strings NORM/REV/AUTO_NORM/AUTO_REV", qok, "");
+        // the stock panel item prints text[index], with index taken from the getter's value
+        String[] panel = new String[3];
+        for (int i = 0; i < 3; i++) panel[i] = romString(rd(rd(POL_TABLE + 2) + i));
+        check("panel RELAY texts NORM/REV/AUTO",
+            panel[0].equals("NORM") && panel[1].equals("REV") && panel[2].equals("AUTO") && rd(rd(POL_TABLE + 2) + 3) == 0,
+            String.join(",", panel));
 
         // queries
         for (int auto = 0; auto <= 1; auto++) for (int rev = 0; rev <= 1; rev++) {
@@ -746,7 +753,8 @@ public class EmulateA0203 extends PanelLimitChecks {
             check("OUTP:REL:POL? -> " + answers[2 * auto + rev], r.error == null && r.r0 == 0
                 && r.out == 2 * auto + rev && r.diff.isEmpty(), dump(r));
             r = call(sym("sv_pol_mget"), OUT);
-            check("panel RELAY polarity index " + (auto == 1 ? 2 : rev), r.error == null && r.out == (auto == 1 ? 2 : rev)
+            int idx = auto == 1 ? 2 : rev;
+            check("panel RELAY polarity index " + idx + " shows " + panel[idx], r.error == null && r.out == idx
                 && r.r0 == r.out && r.diff.isEmpty(), dump(r));
         }
         // option absent: setter and query are stock "Hardware missing", nothing stored

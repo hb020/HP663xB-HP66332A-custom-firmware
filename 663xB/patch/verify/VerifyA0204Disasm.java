@@ -176,7 +176,7 @@ public class VerifyA0204Disasm extends GhidraScript {
             {0xBD26L, "sv_mtr_dc"}, {0xBD2AL, "sv_mtr_max"}, {0xBD34L, "sv_mtr_min"},
             {0xBD3EL, "sv_mtr_high"}, {0xBD48L, "sv_mtr_low"},
             {0x1F88L, "sv_pol_set"}, {0x1F8BL, "sv_pol_q"}, {0x1F84L, "pol_qdesc"},
-            {0xB99BL, "pol_sstr"}, {0xB99CL, "pol_vals"},
+            {0xB99BL, "pol_sstr"}, {0xB99CL, "pol_vals"}, {0xB99DL, "pol_disp"},
             {0xBF42L, "sv_pol_mget"}, {0xBF43L, "sv_pol_apply"}};
         for (Object[] h : dataHooks) {
             long a = (Long) h[0];

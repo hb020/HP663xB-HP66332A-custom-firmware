@@ -38,7 +38,7 @@
 ;   0x1F94  0x5921  SCPI OUTP:REL:POL    -> sv_pol_set
 ;   0x1F97  0x592D  SCPI OUTP:REL:POL?   -> sv_pol_q
 ;   0x1F90  0x880103 its response table  -> pol_qdesc
-;   0xB959/0xB95A .cinit choice table @0x880103 -> pol_sstr / pol_vals
+;   0xB959/0xB95A/0xB95B .cinit choice table @0x880103 -> pol_sstr / pol_vals / pol_disp
 ;   0xBECE  0x5AF6  .cinit panel RELAY polarity getter -> sv_pol_mget
 ;   0xBECF  0x5B07  .cinit panel RELAY polarity setter -> sv_pol_apply
 ;   0x0A7E/0x0A83  CALL 0x5B14 (COMP POL) -> CALL sv_pol_apply
@@ -70,6 +70,8 @@
         .set    NV_CHECKSUM,    0x2b77   ; f(word): rewrite that section's checksum
         .set    STR_NORM,       0x0fe7   ; keyword "NORM"
         .set    STR_REV,        0x0fde   ; keyword "REV" / "REVERSE"
+        .set    DISP_NORM,      0x0fe7   ; panel text "NORM" (stock list 0x1362)
+        .set    DISP_REV,       0x0fd9   ; panel text "REV"
         .set    CONFIG_WORD,    0x3e     ; EEPROM word of the CONFIG flags
         .set    CONFIG_FLAGS,   0x0422   ; its RAM mirror (bits 0..9 stock)
 

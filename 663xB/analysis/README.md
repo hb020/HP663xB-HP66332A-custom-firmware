@@ -10,7 +10,7 @@ from [663xB-A.01.04.BIN](../663xB-A.01.04.BIN), not from the 66332A image.
 | Image | SHA-256 |
 |---|---|
 | Stock A.01.04 | `eefbbe4ecf28d7a29a3163ecee0d6e9eb8c7fc9f5c9f36582c762cecadb52c10` |
-| Patched A.02.04 | `278d6a6cebcb7705439892dec7c2eb40908a12daa3ffd83499b418fc3bee132c` |
+| Patched A.02.04 | `56262dc74a6a6de007a384c5d1fe98c8b06675b7aa9c97e0778ce0dd7b542654` |
 
 ## What changes
 
@@ -93,7 +93,7 @@ and [complete hook/diff log](../patch/build/patch_log.txt).
 - Relay polarity mode: the `OUTP:REL:POL` setter/query leaf words `0x1F88`/`0x1F8B`
   (stock `0x598B`/`0x5997`) and its response descriptor `0x1F84` point at the
   shared [relay_mode.inc](../../common/relay_mode.inc) routines. The `.cinit` choice
-  table for `0x880103` (`0xB99B`/`0xB99C`) and the panel RELAY polarity object at
+  table for `0x880103` (`0xB99B`/`0xB99C`/`0xB99D`: keywords, values and panel text) and the panel RELAY polarity object at
   `0x8819ED` (`0xBF42`/`0xBF43`) get `NORM`/`REV`/`AUTO`, and the COMP `POL`
   calls at `0x0A85`/`0x0A8A` (stock `0x5B7E`) go to `sv_pol_apply`. The AUTO
   flag is bit 10 of the CONFIG word at NVRAM word `0x3F` (RAM `0x880466`),
@@ -142,7 +142,7 @@ Override `GHIDRA_HEADLESS` if Ghidra is not installed through Homebrew.
 |---|---|
 | [Ghidra disassembly and hook check](../patch/verify/results/verify_disasm_A0204.txt) | Hook destinations, Protect list, heap ceiling, version strings and patch stack checks passed. |
 | [Comparison with GNU objdump and the image](../patch/verify/results/compare_listing_A0204.txt) | 653 instructions and 88 voltage-table/menu data words; 0 mismatches. |
-| [Ghidra execution](../patch/verify/results/emulate_A0204.txt) | 398 checks passed, 0 failed, no memory faults. Covers signed programming and measurements, save/recall, panel editing with and without the option and in manual mode, reset, flash expiry across tick wrap, and the `OUTP:REL:POL NORM\|REV\|AUTO` setter, query, panel item, COMP POL entry and CONFIG-bit NVRAM write. |
+| [Ghidra execution](../patch/verify/results/emulate_A0204.txt) | 399 checks passed, 0 failed, no memory faults. Covers signed programming and measurements, save/recall, panel editing with and without the option and in manual mode, reset, flash expiry across tick wrap, and the `OUTP:REL:POL NORM\|REV\|AUTO` setter, query, panel item, COMP POL entry and CONFIG-bit NVRAM write. |
 
 Emulation runs the real B range check, setters, trigger routine, save and
 recall-copy routines, and interrupt restore. The serial status transaction,

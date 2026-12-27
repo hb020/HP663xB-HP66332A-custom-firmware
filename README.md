@@ -1,6 +1,7 @@
 # HP663xB-HP66332A-stuff  <!-- omit in toc -->
 
 - [Goal of the repository](#goal-of-the-repository)
+  - [Status of the work on the ROM](#status-of-the-work-on-the-rom)
 - [Extended ROM, Rebuilding the HP 663xB and 66332A firmware](#extended-rom-rebuilding-the-hp-663xb-and-66332a-firmware)
   - [What does this firmware bring](#what-does-this-firmware-bring)
     - [1) Transparent 4 quadrant voltage control](#1-transparent-4-quadrant-voltage-control)
@@ -8,12 +9,12 @@
       - [Signed current and voltage (when in AUTO mode)](#signed-current-and-voltage-when-in-auto-mode)
       - [More details](#more-details)
     - [2) Front-panel voltage limits](#2-front-panel-voltage-limits)
-  - [Status of the work on the ROM](#status-of-the-work-on-the-rom)
+  - [How to program the ROM](#how-to-program-the-rom)
   - [How to build the target binaries](#how-to-build-the-target-binaries)
-  - [Directory map](#directory-map)
+    - [Directory map](#directory-map)
     - [Minimum inputs and other supplied files](#minimum-inputs-and-other-supplied-files)
     - [Generated directories and contents after disassembly (see below)](#generated-directories-and-contents-after-disassembly-see-below)
-  - [Toolchain setup](#toolchain-setup)
+    - [Toolchain setup](#toolchain-setup)
   - [Optional: Disassembly, regenerate the stock projects and analysis exports](#optional-disassembly-regenerate-the-stock-projects-and-analysis-exports)
 - [NVRAM dump tool for these PSUs](#nvram-dump-tool-for-these-psus)
 - [Documentation](#documentation)
@@ -53,6 +54,10 @@ These firmwares are also used on other PSUs from the same era:
   * HP6634B
 
 Not all support the same options, wattage or sink capabilities. It is possible to transform a 6632B into a 66332A, see [here](https://nicolas.tv/blog/6632b-to-66332a-mod).
+
+## Status of the work on the ROM
+
+**TESTED on 6634B, test on 66332A TODO**
 
 
 # Extended ROM, Rebuilding the HP 663xB and 66332A firmware
@@ -153,24 +158,24 @@ Two things I have not traced: how a zero setpoint in `REV` is displayed (it may 
 
 This allows easy manual voltage control between 2 manually set limits, without risking shooting above or below.
 
-Press **Protect** and scroll past the stock protection items to **`VLIM:LO`** and **`VLIM:HI`**. Open an item to see its current value; enter a voltage and press **Enter** to change it. Setting a limit does **not** move the output. For example, set LO to `2.000` and HI to `5.000` to restrict subsequent front-panel `VOLT` changes to 2–5 V.
+Press **Shift-Voltage (OV)** and scroll past the stock protection items to **`VLIM:LO`** and **`VLIM:HI`**. Open an item to see its current value; enter a voltage and press **Enter** to change it. Setting a limit does **not** move the output. For example, set LO to `2.000` and HI to `5.000` to restrict subsequent front-panel `VOLT` changes to 2–5 V.
 
 - **User interface:** The knob and editor arrows stop at the limits; keypad Enter applies the nearest allowed voltage. Trying to go past a user limit briefly lights `Prot` (nominally one second), with no beep, error or protection trip. Landing exactly on a limit does not flash. If a limit entry crosses the other limit, it stops at that limit and flashes too. If the setpoint is already outside the window, the first knob or arrow step snaps to the nearer endpoint. Arrows edit the displayed value; Enter applies it.
 - **Range and undo:** Without Relay AUTO mode (see above) the defaults are `0..Vmax`; with it they are `−Vmax..+Vmax`. To remove one limit, set it back to its model endpoint. A full instrument `*RST` also clears both, along with its usual reset effects. With neither limit set, an out-of-model keypad entry still gives the stock `OUT OF RANGE`.
 - **SCPI and NVRAM:** There is no `VLIM` command. Remote voltage programming, triggers, COMP and explicit polarity changes are not constrained. `*SAV` does not save limits. Recall keeps the window if the restored signed voltage is inside it (including either endpoint); otherwise it clears both limits and keeps the recalled voltage. Power cycling clears them.
 - **Other protection:** This is a front-panel editing aid, **not an output safety limit**. OVP, current limiting, calibration and real protection indications are unchanged.
 
-## Status of the work on the ROM
+## How to program the ROM
 
-**UNTESTED on an instrument**
+The ROM is a 27C2048 in a PLCC-44 package, a one-time-programmable part, but you can also use a 27C4096. If you want to use a UV-erasable version, know that they can be hard to find. For that, either use old stock or go for 27C4096-class chips in a windowed ceramic J-lead package, often sold as CLCC-44, like the Hitachi HN27C4096ACC. A true leadless CLCC does not fit a PLCC socket; use a J-leaded part. Check the chip marking and the board before programming.
 
-For instruments already running the extended ROM, use the [66332A bench
-plan](tests/66332A.md) or [6634B bench plan](tests/6634B.md). Each includes
-PyVISA checks and a front-panel worksheet; the plans are not hardware results.
+You can use any programmer that can program **PLCC44 JEDEC ROMs**. I used a XGecu T48 with the `PLC44 ADP_P44_EX-1` adapter. The regular PLCC adapter is not suited for that, as it is only for CPUs and non-JEDEC ROMS. Note that pin 1 of the ROM must align with pin 1 on the programmer's socket, this is NOT the pin 1 marker on the adapter's ZIF clamshell socket.
 
-Both images, including the relay polarity mode, passed the offline disassembly checks, the GNU objdump listing comparison and the emulator suites: [66332A: 395 checks](66332A/patch/verify/results/emulate_A0203.txt) and [663xB: 398 checks](663xB/analysis/README.md#rebuild-and-verify). Neither image has been tested on an instrument. In particular, display fit, the physical `Prot` indication and its duration still need a bench check.
+About the 4096: on PLCC-44, pin 43 is `PGM` on the 27C2048 but `A17` on the 27C4096. Duplicating the image makes the 4096 return the right data whatever level the board drives on that pin. That is what is done in the `*_4096.BIN` images.
 
 ## How to build the target binaries
+
+If you want to build the images yourself, read this.
 
 Start at the workspace root with Python 3.10+ and GNU binutils 2.43.1 built for `tic4x-coff` (see [toolchain setup](#toolchain-setup)). For each model you need the stock image, its `patch/build_*.py` and `patch/signed_voltage.s`, and the shared [panel code](common/panel_limits.inc), [relay mode code](common/relay_mode.inc) and [menu descriptors](common/panel_menu.inc) in `common/`. These sources contain the **added patch**, not a disassembly of the stock ROM.
 
@@ -188,9 +193,7 @@ Each builder writes two images:
 | `663xB-A.02.04.BIN`, `66332A-A.02.03.BIN` | 27C2048 (128K×16) | The patched 256 KB image. |
 | `663xB-A.02.04_4096.BIN`, `66332A-A.02.03_4096.BIN` | 27C4096 (256K×16) | The same image twice (512 KB), so both halves hold the firmware. |
 
-The original ROM is a 27C2048 in a PLCC-44 package, a one-time-programmable part. For a UV-erasable replacement in the same footprint, the parts available are 27C4096-class chips in a windowed ceramic J-lead package, often sold as CLCC-44, like the Hitachi HN27C4096ACC. On PLCC-44, pin 43 is `PGM` on the 27C2048 but `A17` on the 27C4096. Duplicating the image makes the 4096 return the right data whatever level the board drives on that pin. A true leadless CLCC does not fit a PLCC socket; use a J-leaded part. Check the chip marking and the board before programming (see [ROM_PATCHING.md](ROM_PATCHING.md#assembly-and-patching-workflow)).
-
-## Directory map
+### Directory map
 
 For a minimum build, use the inputs above and a working `tic4x-coff` binutils toolchain. The target `A.02` images are produced by the builders. The disassembly and analysis exports are optional.
 
@@ -214,7 +217,7 @@ For a minimum build, use the inputs above and a working `tic4x-coff` binutils to
 | `663xB/HP663xB.gpr` + `HP663xB.rep/`; `66332A/HP66332A.gpr` + `HP66332A.rep/` | Ghidra project marker and sibling database for the **stock** image. Ghidra creates and manages `idata/`, `user/` and `versioned/` inside each `.rep/`; keep the marker and database together. |
 | `663xB/analysis/`, `66332A/analysis/` | Machine-generated exports per stock ROM |
 
-## Toolchain setup
+### Toolchain setup
 
 Skip this step if you have working `tic4x-coff-{as,ld,objcopy,nm,objdump}`. To recreate the toolchain directory on another host, start at the workspace root with a native C/C++ build toolchain, GNU make, zlib development files and the [GNU binutils 2.43.1 source archive](https://ftp.gnu.org/gnu/binutils/binutils-2.43.1.tar.xz). With the archive downloaded, run:
 

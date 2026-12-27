@@ -5,7 +5,7 @@ HP/Agilent/Keysight 66332A from the original A.01.03 EEPROM image.
 Steps:
   1. check the input image (SHA-256 of 66332A-A.01.03.BIN),
   2. assemble/link signed_voltage.s at 0xD400 with GNU binutils tic4x-coff
-     (or reuse the cached blob in patch/build/ when the toolchain is missing),
+     (or, with --use-cache, reuse the cached blob in patch/build/),
   3. check the code cave is erased, the Vmax table and every model's Vmax,
   4. patch the hook words (each old value is asserted) and version strings,
   5. write 66332A-A.02.03.BIN (27C2048), 66332A-A.02.03_4096.BIN (27C4096,
@@ -16,7 +16,8 @@ The input file is only read. Nothing is flashed.
 Usage:
   python3 patch/build_a0203.py [--rom IN.BIN] [--out OUT.BIN]
                                [--prefix /path/to/tic4x-coff-] [--use-cache]
-The toolchain prefix may also be given in the TIC4X_PREFIX environment variable.
+The toolchain prefix may also be given in the TIC4X_PREFIX environment variable. Without either,
+the bundled tools/tic4x-coff-binutils-2.43.1 is used.
 """
 import argparse
 import hashlib
@@ -35,6 +36,7 @@ ROOT = os.path.dirname(HERE)
 SRC = os.path.join(HERE, 'signed_voltage.s')
 CACHE = os.path.join(HERE, 'build')
 SHARED = Path(ROOT).parent / 'common'
+BUNDLED = os.path.join(ROOT, 'tools', 'tic4x-coff-binutils-2.43.1', 'bin', 'tic4x-coff-')
 
 ORIG_SHA256 = '187d6ec1519be3da28678c3fdec4fd9eba6dbb97b11d05023873309e495fc82f'
 NWORDS = 0x10000
@@ -85,6 +87,7 @@ HOOKS = [
     (0x1F90, 0x880103, 'pol_qdesc', None, 'OUTP:REL:POL? response table (AUTO_ prefix)'),
     (0xB959, 0x135D, 'pol_sstr', None, '.cinit 0x880103 polarity keywords + AUTO'),
     (0xB95A, 0x1360, 'pol_vals', None, '.cinit 0x880104 polarity values + AUTO'),
+    (0xB95B, 0x1362, 'pol_disp', None, '.cinit 0x880105 panel polarity text + AUTO'),
     (0xBECE, 0x5AF6, 'sv_pol_mget', None, '.cinit 0x8819B4 panel RELAY polarity getter'),
     (0xBECF, 0x5B07, 'sv_pol_apply', None, '.cinit 0x8819B5 panel RELAY polarity setter'),
     (0x0A7E, CALL | 0x5B14, 'sv_pol_apply', CALL, 'COMP POL 0: reverse, leaves AUTO'),
@@ -151,13 +154,10 @@ def cinit_map(words):
 
 
 def find_prefix(arg):
-    cands = [arg, os.environ.get('TIC4X_PREFIX'), 'tic4x-coff-']
-    for p in cands:
-        if not p:
-            continue
-        if shutil.which(p + 'as') and shutil.which(p + 'ld'):
-            return p
-    return None
+    prefix = arg or os.environ.get('TIC4X_PREFIX') or BUNDLED
+    if not (shutil.which(prefix + 'as') and shutil.which(prefix + 'ld')):
+        die('cannot find %sas/ld; specify --prefix or --use-cache' % prefix)
+    return prefix
 
 
 def fix_listing(text):
@@ -202,7 +202,7 @@ def load_cache():
         blob = open(os.path.join(CACHE, 'signed_voltage.bin'), 'rb').read()
         meta = json.load(open(os.path.join(CACHE, 'symbols.json')))
     except OSError:
-        die('no tic4x-coff toolchain found and no cached blob in patch/build/')
+        die('no cached blob in patch/build/; rebuild with the toolchain')
     if meta['source_sha256'] != source_digest():
         die('patch/build/ cache is stale (patch source changed); rebuild with the toolchain')
     if meta['base'] != BASE:
@@ -225,8 +225,7 @@ def main():
     log = ['66332A firmware A.01.03 -> A.02.03 (signed voltage / Relay Option 760 polarity)',
            'input  %s  sha256 %s' % (os.path.basename(a.rom), sha256(raw))]
 
-    prefix = None if a.use_cache else find_prefix(a.prefix)
-    blob, syms, how = assemble(prefix) if prefix else load_cache()
+    blob, syms, how = load_cache() if a.use_cache else assemble(find_prefix(a.prefix))
     log.append('code   ' + how)
     missing = [s for s in REQUIRED if s not in syms]
     if missing:
@@ -260,6 +259,9 @@ def main():
         MODEL_COUNT, ', '.join('%.3f' % ti2f(v) for v in model_vmax)))
 
     new = list(words)
+    disp = syms['pol_disp'] - BASE
+    if tuple(words[0x1362:0x1365]) != (code[disp], code[disp + 1], 0):
+        die('pol_disp NORM/REV differ from the stock panel text list 0x1362')
     new[BASE:BASE + len(code)] = code
     log.append('cave   0x%04X..0x%04X (%d words) <- signed_voltage.s' % (BASE, BASE + len(code) - 1, len(code)))
     log.append('')
