@@ -262,8 +262,6 @@ It was built with GNU binutils 2.43.1 for `tic4x-coff`.
 
 ## Limits and remaining checks
 
-- No instrument execution, chip programming, electrical measurement, or
-  hardware validation has been performed.
 - The exact ROM part number, package, programming voltage, and board-level
   memory wiring remain unknown until the device markings/hardware are
   inspected.

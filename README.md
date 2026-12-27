@@ -342,3 +342,4 @@ The following documents can be of use:
 - [OUTPUT_HANDLING](OUTPUT_HANDLING.md): how the output is handled by the stock firmware
 - [STOCK_ROM_DIFFERENCES](STOCK_ROM_DIFFERENCES.md): about the differences between the 2 source ROM images
 - [SCPI](SCPI.md): more details about the handling of some of the SCPI commands.
+- [VARIOUS](VARIOUS.md): various other investigations
