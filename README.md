@@ -33,6 +33,13 @@ This new ROM provides 2 main additions:
 - [1) Transparent 4 quadrant voltage control](#1-transparent-4-quadrant-voltage-control)
 - [2) Front-panel voltage limits](#2-front-panel-voltage-limits)
 
+| Image | Target device | Target ROM |
+|---|---|---|
+| [`663xB-A.02.04.BIN`](663xB/663xB-A.02.04.BIN) | 6631B, 6632B, 6633B, 6634B, ... | 27C2048 (128K×16) |
+| [`66332A-A.02.03.BIN`](66332A/66332A-A.02.03.BIN) | 66332A, ... | 27C2048 (128K×16) |
+| [`663xB-A.02.04_4096.BIN`](663xB/663xB-A.02.04_4096.BIN) | 6631B, 6632B, 6633B, 6634B, ... | 27C4096 (256K×16) |
+| [`66332A-A.02.03_4096.BIN`](66332A/66332A-A.02.03_4096.BIN) | 66332A, ... | 27C4096 (256K×16) |
+
 ## Status of the work on the ROM
 
 **TESTED on 6634B, test on 66332A TODO**
@@ -66,6 +73,8 @@ These firmwares are also used on other PSUs from the same era:
   * HP6634B
 
 Not all support the same options, wattage or sink capabilities. It is possible to transform a 6632B into a 66332A, see [here](https://nicolas.tv/blog/6632b-to-66332a-mod).
+
+The new ROM is only tested on the 100W versions that have symmetrical sink and source capabilities: the 66332A and the 663xB.
 
 ## What does this new firmware bring
 
@@ -112,12 +121,12 @@ It is fully retro compatible: manual relay control is still possible, and the in
 
 Both explicit and implicit switching change the same polarity bit. The difference is when that bit changes and whether the voltage magnitude changes with it.
 
-**Two polarity states drive the signs**
+*Two polarity states drive the signs*
 
 - **Programmed polarity:** what has been requested. This is bit 23 of the output state word.
 - **Applied polarity:** what the relays are actually switched to. The stock relay sequencer updates it after it finishes switching.
 
-**How each path changes the polarity**
+*How each path changes the polarity*
 
 | Path | What it changes |
 |---|---|
@@ -127,7 +136,7 @@ Both explicit and implicit switching change the same polarity bit. The differenc
 
 In every case, the stock relay sequencer does the actual switching and updates the applied polarity afterwards.
 
-**What happens to the signs in AUTO mode (Option 760 fitted)**
+*What happens to the signs in AUTO mode (Option 760 fitted)*
 
 | Quantity | Sign follows | Result |
 |---|---|---|
@@ -138,22 +147,22 @@ In every case, the stock relay sequencer does the actual switching and updates t
 | `CURR?`, `CURR:TRIG?`, front-panel `CURR` | Not patched | The setpoint stays a positive magnitude. It is a limit that applies in both directions, see below. |
 | `CC+`/`CC-` operation status bits | Not patched | They keep the regulator's sense. In `REV`, a supply limiting while sourcing reports `CC+` while the current reads negative. |
 
-**Why the current setpoint stays positive**
+*Why the current setpoint stays positive*
 
 There is only one current setpoint, and the stock range check keeps it positive. The current-DAC routine (66332A `0x5C6D`, 663xB `0x5CD7`) programs the current-limit DAC from the setpoint magnitude. It moves the second, negative-current DAC away from its calibrated zero only for setpoints below a small model constant (1 to 10 mA). The relay sits after the regulator, and switching it never reprograms either DAC. In `REV` the regulator therefore behaves exactly as in `NORM`, mirrored at the terminals. Any sink limit is set by that unchanged regulator, not by the sign of `CURR`, so a signed `CURR` would carry no extra information.
 
-**The paths interact**
+*The paths interact*
 
 - On both the 66332A A.02.03 and the 663xB A.02.04, an explicit `NORM` or `REV` selects manual mode. For example, after `OUTP:REL:POL REV`, `VOLT 5` leaves the relay in `REV` and `VOLT?` reports +5. `VOLT -5` is rejected. Select `AUTO` again to let the voltage sign control polarity.
 - In AUTO, the Output menu stays on `AUTO`; `OUTP:REL:POL?` reports the programmed polarity as `AUTO_NORM` or `AUTO_REV`.
 - For a short time while the relays switch, the setpoint already shows the new sign but measurements still use the old applied polarity.
 
-**Model differences for scalar SCPI voltage and current readings**
+*Model differences for scalar SCPI voltage and current readings*
 
 - **66332A:** the polarity is recorded when the acquisition starts. If the polarity reverses during the sweep, the query returns error 603 instead of a reading.
 - **663xB:** uses the applied polarity at the moment the query runs. No mixed-sweep detection.
 
-**Without Option 760:** signs are as in the stock firmware, and `OUTP:REL:POL` returns −241. See *Other changes* above for the two exceptions.
+*Without Option 760:* signs are as in the stock firmware, and `OUTP:REL:POL` returns −241. See *Other changes* above for the two exceptions.
 
 ### 2) Front-panel voltage limits
 
