@@ -28,8 +28,6 @@ The HP/Agilent/Keysight 663xB and 66332A power supplies are quite popular becaus
 
 # New ROM with more functionality
 
-**You do not need a disassembly, decompiled C, TSV files, or Ghidra to build the target binaries.** Each builder verifies its own stock ROM, assembles the added functionality, and splices it into a copy. The two stock ROMs are not interchangeable.
-
 This new ROM provides 2 main additions:
 
 - [1) Transparent 4 quadrant voltage control](#1-transparent-4-quadrant-voltage-control)
@@ -179,6 +177,10 @@ About the 4096: on PLCC-44, pin 43 is `PGM` on the 27C2048 but `A17` on the 27C4
 ## How to build the target binaries
 
 If you want to build the images yourself, read this.
+
+**You do not need a disassembly, decompiled C, TSV files, or Ghidra to build the target binaries.** But you can if you want to. See [Optional: Disassembly, regenerate the stock projects and analysis exports](#optional-disassembly-regenerate-the-stock-projects-and-analysis-exports)
+
+Each builder verifies its own stock ROM, assembles the added functionality, and splices it into a copy. The two stock ROMs are not interchangeable.
 
 Start at the workspace root with Python 3.10+ and GNU binutils 2.43.1 built for `tic4x-coff` (see [toolchain setup](#toolchain-setup)). For each model you need the stock image, its `patch/build_*.py` and `patch/signed_voltage.s`, and the shared [panel code](common/panel_limits.inc), [relay mode code](common/relay_mode.inc) and [menu descriptors](common/panel_menu.inc) in `common/`. These sources contain the **added patch**, not a disassembly of the stock ROM.
 
