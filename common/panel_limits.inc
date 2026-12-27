@@ -1,5 +1,10 @@
-; Shared C32 front-panel code. The enclosing model source supplies the stock
-; addresses. ACTIVE, not the float representation, distinguishes unset from 0 V.
+; Shared C32 code for the 66332A and 663xB front-panel voltage limits.
+; VLIM:LO and VLIM:HI constrain knob, arrow and keypad edits to VOLT, not
+; SCPI commands or output protection. A clamp briefly lights the Prot indicator.
+; The model range is 0..Vmax unless Option 760 is fitted and AUTO is selected.
+;
+; The enclosing model source supplies the stock addresses. ACTIVE distinguishes
+; an unset limit from a user limit of 0 V.
         .set    ACTIVE,  0x32f8
         .set    USER_LO, 0x32f9
         .set    USER_HI, 0x32fa
@@ -7,7 +12,7 @@
         .set    STARTED, 0x32fc
         .set    FLASH,   0x32fd
 
-; R1=model minimum, R2/R3=effective limits, AR1=option present.
+; R1=model minimum, R2/R3=effective limits, AR1=nonzero for AUTO with Option 760.
 vl_bounds:
         call    sv_auto
         ldi     r0,ar1

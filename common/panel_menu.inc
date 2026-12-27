@@ -1,3 +1,9 @@
+; Shared C32 menu and keyword tables for the 66332A and 663xB patches.
+; Keep the stock Protect entries and append VLIM:LO and VLIM:HI, linking
+; each editor to its getter and setter in panel_limits.inc.
+;
+; The relay tables add AUTO to the stock NORM/REV choices used by the panel
+; and SCPI, and supply the AUTO_NORM and AUTO_REV replies for OUTP:REL:POL?.
 vl_menu:
         .word   PROT_LEV, PROT_STAT, vl_lo_desc, vl_hi_desc, 0
 vl_lo_desc:
