@@ -219,6 +219,7 @@ GATEWAY_ADDRESS = "192.168.7.207"
 # 27    | Voltage protection enabled
 # 28    | Acquisition window type
 # 29    | Capacitive output type
+# 30    | OUTP:REL:POL AUTO (extended firmware A.02.03/A.02.04 only)
 # Other bits: unsure.
 
 
@@ -439,9 +440,10 @@ CONFIG_CONTROL_FIELDS = (
     ("Stock configuration field (function unconfirmed)", 9, 1),
 )
 
-# Extended firmware A.02.03/A.02.04 stores the OUTP:REL:POL AUTO preference in this
-# CONFIG flags bit (1 = AUTO). Must equal AUTO_BIT in common/relay_mode.inc.
-RELAY_AUTO_BIT = 10
+# Extended firmware A.02.03/A.02.04 stores the OUTP:REL:POL AUTO mode in this bit of
+# the packed state flags (1 = AUTO), next to the relay polarity, so the RST record and
+# each saved state carry it. Must equal AUTO_BIT in common/relay_mode.inc.
+RELAY_AUTO_BIT = 30
 RELAY_AUTO_FIELD = ("OUTP:REL:POL AUTO (extended firmware)", RELAY_AUTO_BIT, 1)
 
 
@@ -466,7 +468,7 @@ RDO_PACKED_FIELDS: dict[int, tuple[tuple[str, int, int], ...]] = {
 }
 
 
-def get_nvram_descriptions(device_family: str, extended: bool = False) -> dict[int, str]:
+def get_nvram_descriptions(device_family: str) -> dict[int, str]:
     descriptions: dict[int, str] = dict(enumerate(CAL_DESCRIPTIONS))
     descriptions.update(
         (0x14 + address, meaning)
@@ -488,12 +490,7 @@ def get_nvram_descriptions(device_family: str, extended: bool = False) -> dict[i
         {
             config_start: "CONFIG checksum",
             config_start + 1: "Configuration: GPIB, serial settings, SRE, ESE, PSC and SYST:LANG",
-            config_start + 2: (
-                f"Configuration flags; bit {RELAY_AUTO_BIT}: OUTP:REL:POL AUTO (extended firmware); "
-                f"other bits 10-31: unsure in stock ROMs (not reserved)"
-                if extended
-                else "Configuration flags; bits 10-31: unsure in stock ROMs (not reserved)"
-            ),
+            config_start + 2: "Configuration flags; bits 10-31: unsure in stock ROMs (not reserved)",
             config_start + 3: "Front-panel acquisition sample count",
             config_start + 4: "Front-panel acquisition sample interval",
             config_start + 5: "Calibration passcode",
@@ -537,9 +534,9 @@ def _nvram_bit_fields(device_family: str, address: int, word: int, extended: boo
     elif address - shift == 0x3D:
         fields = CONFIG_FLAG_FIELDS
     elif address - shift == 0x3E:
-        fields = CONFIG_CONTROL_FIELDS + ((RELAY_AUTO_FIELD,) if extended else ())
+        fields = CONFIG_CONTROL_FIELDS
     elif address - shift in (0x3B, 0x52, 0x62, 0x72, 0x82):
-        fields = STATE_FLAG_FIELDS
+        fields = STATE_FLAG_FIELDS + ((RELAY_AUTO_FIELD,) if extended else ())
     else:
         raise ValueError(f"No bit field layout for {device_family} address {address}")
 
@@ -653,7 +650,7 @@ if __name__ == "__main__":
         device_family = "663xB"
         num_words = 132
 
-    nvram_descriptions = get_nvram_descriptions(device_family, extended)
+    nvram_descriptions = get_nvram_descriptions(device_family)
     nvram_types = NVRAM_WORD_TYPES[device_family]
     if len(nvram_descriptions) != num_words or len(nvram_types) != num_words:
         raise RuntimeError(f"Incomplete NVRAM map for {device_family}")

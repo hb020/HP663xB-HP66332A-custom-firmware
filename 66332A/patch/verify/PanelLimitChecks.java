@@ -9,6 +9,7 @@ abstract class PanelLimitChecks extends GhidraScript {
     protected abstract long sym(String symbol);
     protected abstract long invoke(long entry, long... args) throws Exception;
     protected abstract void check(String name, boolean ok, String detail);
+    protected long autoMask;                // 1 << AUTO_BIT (state word 15), read from relay_mode.inc
 
     protected void panelLimits(boolean a, DoubleToLongFunction encode) throws Exception {
         long menuTable = a ? 0x3400 : 0x339e, volt = a ? 0x32db : 0x3279;
@@ -123,6 +124,17 @@ abstract class PanelLimitChecks extends GhidraScript {
             invoke(save, 1);
             invoke(recall, slot);
             check(tag + "in-window recall keeps both limits", rd(0x8832f8) == 3, "");
+            wr(slot + 15, rd(slot + 15) ^ autoMask);
+            invoke(recall, slot);
+            check(tag + "recall into the other relay mode clears limits", rd(0x8832f8) == 0
+                && (rd(vset + 15) & autoMask) == (rd(slot + 15) & autoMask), "");
+            wr(slot + 15, rd(slot + 15) ^ autoMask);
+            invoke(recall, slot);
+            wr(edit, two);
+            invoke(editor, lo, 3, scratch);
+            wr(edit, five);
+            invoke(editor, hi, 3, scratch);
+            check(tag + "limits restored in the original mode", rd(0x8832f8) == 3, "");
             wr(slot + 15, rd(slot + 15) | 0x800000);
             invoke(recall, slot);
             check(tag + "recall interprets the restored polarity only in AUTO with the option",

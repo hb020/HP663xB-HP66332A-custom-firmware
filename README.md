@@ -94,9 +94,9 @@ It is fully retro compatible: manual relay control is still possible, and the in
 - `OUTP:REL:POL AUTO` selects **AUTO mode**: the sign of the programmed voltage selects the polarity, as described below. The programmed polarity is kept until the next voltage.
 - `OUTP:REL:POL?` returns `NORM` or `REV` in manual mode and `AUTO_NORM` or `AUTO_REV` in AUTO mode.
 - The front-panel Output → `RELAY` polarity item offers `NORM`, `REV` and `AUTO`. COMP `POL 0`/`POL 1` select manual `REV`/`NORM`.
-- The mode is stored in bit 10 of the NVRAM CONFIG flags word, defined once in [relay_mode.inc](common/relay_mode.inc) (`AUTO_BIT`). It survives power cycles, `*RST`, `*SAV`/`*RCL`. Only a real mode change writes the EEPROM; it also clears the front-panel voltage limits. Leaving AUTO turns a staged signed `VOLT:TRIG` into an ordinary staged magnitude.
+- The mode follows the same rules as `NORM`/`REV`: it is bit 30 of the state record (`AUTO_BIT` in [relay_mode.inc](common/relay_mode.inc)), next to the polarity bit. `*SAV`/`*RCL` carry it, `*RST` selects manual `NORM`, and power-on follows `OUTP:PON:STAT` (`RST` → manual, `RCL0` → slot 0). Changing the mode never writes the EEPROM. A real mode change, including a `*RCL` into the other mode, clears the front-panel voltage limits. Leaving AUTO turns a staged signed `VOLT:TRIG` into an ordinary staged magnitude.
 - On the 66332A, an acquisition started in manual mode cannot be fetched as a signed reading after switching to AUTO (error 603); measure again.
-- Without Option 760, `OUTP:REL:POL` and its query return −241 as in the stock firmware, and a stored AUTO bit has no effect.
+- Without Option 760, `OUTP:REL:POL` and its query return −241 as in the stock firmware, and a recalled AUTO bit has no effect.
 
 #### Signed current and voltage (when in AUTO mode)
 

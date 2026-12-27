@@ -410,6 +410,8 @@ def logic(
     p.send("*RST")
     p.check("*OPC?", 1, 0)
     p.check("OUTP?", 0, 0)
+    polarity(p, "NORM")  # *RST selects manual NORM, like the stock polarity reset.
+    p.send("OUTP:REL:POL AUTO")
     polarity(p, "AUTO_NORM")
 
     for cmd in ("VOLT", "VOLT:TRIG"):
@@ -464,7 +466,12 @@ def logic(
         p.check("VOLT?", immediate)
     p.send("OUTP:REL:POL NORM")
     p.send(f"*RCL {slot}")
-    polarity(p, "REV")  # Preset restored the polarity, not its saved AUTO preference.
+    polarity(p, "AUTO_REV")  # The preset carries the AUTO mode with its polarity.
+    p.send("OUTP:REL:POL REV")
+    p.send(f"*SAV {slot}")
+    p.send("OUTP:REL:POL AUTO")
+    p.send(f"*RCL {slot}")
+    polarity(p, "REV")  # A manual preset leaves AUTO.
 
 
 def sweep_step(p: Instrument, channel: str, start: float, finish: float) -> None:

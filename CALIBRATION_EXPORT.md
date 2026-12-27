@@ -84,17 +84,17 @@ and `A.02.03` for the 66332A and `A.01.04` and `A.02.04` for the supported
 as a raw `0` or `1` with the `unsure` label, not as manual or AUTO. Binary
 exports are unchanged.
 
-**Allocated by the extended firmware.** The 66332A A.02.03 image stores the
-`OUTP:REL:POL AUTO` preference in **bit 10** (`AUTO_BIT` in
-[relay_mode.inc](common/relay_mode.inc), 1 = AUTO, 0 = manual). It writes the word
-with the stock pair writer and recomputes the CONFIG checksum, as COMP
-`RLYPON` does. Stock firmware ignores the bit, so after a downgrade the unit
-is in stock (manual) behaviour; `EEINIT`/`ROMUPD` or restoring an older raw
-dump selects manual mode. Bits 11–31 remain unallocated. For firmware
-revisions `A.02.03`/`A.02.04` the dump tool labels this bit as
-`OUTP:REL:POL AUTO (extended firmware)` (`RELAY_AUTO_BIT` in
-[getnvram.py](getnvram.py), kept equal to `AUTO_BIT` by a unit test); for stock
-revisions it stays an unsure raw bit.
+**Not used by the extended firmware.** The extended images no longer touch the
+CONFIG word; all upper CONFIG bits stay unsure raw bits for every revision.
+Early test builds stored the AUTO mode in CONFIG bit 10; current images ignore
+that bit. The `OUTP:REL:POL AUTO` mode is instead **bit 30 of the packed state
+flags** (`AUTO_BIT` in [relay_mode.inc](common/relay_mode.inc), 1 = AUTO,
+0 = manual), next to the relay polarity, so the RST record and each `*SAV`
+slot carry it through the stock save/recall code and state checksums. For
+firmware revisions `A.02.03`/`A.02.04` the dump tool labels that bit
+`OUTP:REL:POL AUTO (extended firmware)` in the RST and slot flag words
+(`RELAY_AUTO_BIT` in [getnvram.py](getnvram.py), kept equal to `AUTO_BIT` by a
+unit test); for stock revisions it stays an unsure raw bit.
 
 Do not treat the first word beyond the dump as a spare word. The stock
 diagnostic bounds checks are at `0x265E` / `0x2685`; those checks describe

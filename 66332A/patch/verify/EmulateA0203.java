@@ -34,7 +34,7 @@ public class EmulateA0203 extends PanelLimitChecks {
     static final long STACK = 0x8C0000, PARAM = 0x8D0000, OUT = 0x8D0010, RET_MAGIC = 0xFFF0;
     static final long ACQ_POL = 0x88198C, BUFFER = 0x8817C9, ISR_BUFFER = 0x8807C7;
     static final long IE_RUN = 0x0007, IE_MASKED = 0x0001;
-    static final long CONFIG = 0x880422, CONFIG_WORD = 0x3E, POL_TABLE = 0x880103, POL_MENU = 0x8819B4;
+    static final long POL_TABLE = 0x880103, POL_MENU = 0x8819B4;
     static final long LIM_ACTIVE = 0x8832F8, LIM_FLASH = 0x8832FD;
     static final long NV_LOCK = 0x9B0F, NV_UNLOCK = 0x9B45, NV_WRITE = 0x2B10, NV_CHECKSUM = 0x2B77;
     static final long BIT23 = 1L << 23, OUT_BASE = 0x25;
@@ -61,7 +61,7 @@ public class EmulateA0203 extends PanelLimitChecks {
     private byte[] ramImage;
     private EmulatorHelper emu;
     private int present;
-    private long autoMask;                  // 1 << AUTO_BIT, read from relay_mode.inc
+    private long outBase;                   // OUT_BASE plus the AUTO bit of the reset mode
     private final List<String> log = new ArrayList<>();
     private final List<String> caveWrites = new ArrayList<>();
     private final Set<String> faults = new TreeSet<>();
@@ -196,7 +196,7 @@ public class EmulateA0203 extends PanelLimitChecks {
     }
 
     // ---- fresh machine state --------------------------------------------------------------
-    // option 0: Relay Option 760 absent, AUTO stored; 1: present, AUTO; 2: present, manual
+    // option 0: Relay Option 760 absent, AUTO selected; 1: present, AUTO; 2: present, manual
     protected void reset(int option) { resetMode(option == 0 ? 0 : 1, option != 2); }
 
     private void resetMode(int optionPresent, boolean auto) {
@@ -228,10 +228,10 @@ public class EmulateA0203 extends PanelLimitChecks {
         }
         wr(VMAX, 0x0423CCCDL);                   // 20.475 V (66332A)
         wr(VSET, f(1.0)); wr(VTRIG, f(1.0)); wr(VTRIG2, f(0.5));
-        wr(OUTSTATE, OUT_BASE);
+        outBase = OUT_BASE | (auto ? autoMask : 0);
+        wr(OUTSTATE, outBase);
         wr(IEMASK, IE_MASKED);
         wr(POL_APPLIED, 0); wr(TRIG_ARMED, 0); wr(PEND, 0); wr(PEND2, 0);
-        wr(CONFIG, auto ? rd(CONFIG) | autoMask : rd(CONFIG) & ~autoMask);
         setReg("DP", 0x88); setReg("SP", STACK); setReg("IE", IE_RUN); setReg("GIE", 1); setReg("ST", 0);
         setReg("R4", 0x44444444L); setReg("R5", 0x55555555L);
         emu.writeRegister("R6E", BigInteger.valueOf(ldf32(f(6.5))));
@@ -459,7 +459,7 @@ public class EmulateA0203 extends PanelLimitChecks {
             String d = (p[0] == KW ? (p[1] == 0 ? "MIN" : "MAX") : String.valueOf(w2d(p[1])));
             same("VOLT " + d, () -> param((int) p[0], p[1]), O_VOLT, sym("sv_volt_set"), PARAM);
             same("VOLT:TRIG " + d, () -> param((int) p[0], p[1]), O_VTRIG, sym("sv_vtrig_set"), PARAM);
-            same("VOLT? " + d, () -> { param((int) p[0], p[1]); wr(VSET, f(3)); wr(OUTSTATE, OUT_BASE | BIT23); },
+            same("VOLT? " + d, () -> { param((int) p[0], p[1]); wr(VSET, f(3)); wr(OUTSTATE, outBase | BIT23); },
                 O_VOLT_Q, sym("sv_volt_q"), PARAM, OUT);
             same("VOLT:TRIG? " + d, () -> { param((int) p[0], p[1]); wr(VTRIG, f(2.5)); wr(PEND, 1); },
                 O_VTRIG_Q, sym("sv_vtrig_q"), PARAM, OUT);
@@ -511,7 +511,7 @@ public class EmulateA0203 extends PanelLimitChecks {
 
         // ---- 2. option present: SCPI VOLT -----------------------------------------------------
         reset(1); param(NUM, FM5); r = call(sym("sv_volt_set"), PARAM);
-        expect("VOLT -5 -> REV, VSET 5", r, 0, m(OUTSTATE, OUT_BASE | BIT23, VSET, F5, VTRIG, F5),
+        expect("VOLT -5 -> REV, VSET 5", r, 0, m(OUTSTATE, outBase | BIT23, VSET, F5, VTRIG, F5),
             List.of("probe", "irq_enter", "irq_leave", "FUN_6799", "post_5BC6", "post_5C4A"));
         check("VOLT -5 order: commit under IE mask, then FUN_6799",
             r.log.indexOf("irq_leave") < r.log.indexOf("FUN_6799") && r.log.indexOf("FUN_6799") < r.log.indexOf("post_5BC6")
@@ -520,27 +520,27 @@ public class EmulateA0203 extends PanelLimitChecks {
         param(NUM, 0);
         r = call(sym("sv_volt_q"), PARAM, OUT);
         check("VOLT? after VOLT -5 -> -5", r.error == null && r.r0 == 0 && r.out == FM5, dump(r));
-        reset(1); wr(OUTSTATE, OUT_BASE | BIT23); wr(VSET, F5); param(NUM, F5); r = call(sym("sv_volt_set"), PARAM);
-        expect("VOLT +5 from REV -> NORM", r, 0, m(OUTSTATE, OUT_BASE, VTRIG, F5), null);
-        reset(1); wr(OUTSTATE, OUT_BASE | BIT23); wr(VSET, F5); param(NUM, F0); r = call(sym("sv_volt_set"), PARAM);
-        expect("VOLT 0 from REV -> NORM, VSET 0", r, 0, m(OUTSTATE, OUT_BASE, VSET, F0, VTRIG, F0), null);
+        reset(1); wr(OUTSTATE, outBase | BIT23); wr(VSET, F5); param(NUM, F5); r = call(sym("sv_volt_set"), PARAM);
+        expect("VOLT +5 from REV -> NORM", r, 0, m(OUTSTATE, outBase, VTRIG, F5), null);
+        reset(1); wr(OUTSTATE, outBase | BIT23); wr(VSET, F5); param(NUM, F0); r = call(sym("sv_volt_set"), PARAM);
+        expect("VOLT 0 from REV -> NORM, VSET 0", r, 0, m(OUTSTATE, outBase, VSET, F0, VTRIG, F0), null);
         reset(1); param(KW, 0); r = call(sym("sv_volt_set"), PARAM);
-        expect("VOLT MIN -> -Vmax: REV, VSET 20.475", r, 0, m(OUTSTATE, OUT_BASE | BIT23, VSET, VMX, VTRIG, VMX), null);
-        reset(1); wr(OUTSTATE, OUT_BASE | BIT23); param(KW, 1); r = call(sym("sv_volt_set"), PARAM);
-        expect("VOLT MAX -> +Vmax: NORM", r, 0, m(OUTSTATE, OUT_BASE, VSET, VMX, VTRIG, VMX), null);
+        expect("VOLT MIN -> -Vmax: REV, VSET 20.475", r, 0, m(OUTSTATE, outBase | BIT23, VSET, VMX, VTRIG, VMX), null);
+        reset(1); wr(OUTSTATE, outBase | BIT23); param(KW, 1); r = call(sym("sv_volt_set"), PARAM);
+        expect("VOLT MAX -> +Vmax: NORM", r, 0, m(OUTSTATE, outBase, VSET, VMX, VTRIG, VMX), null);
         reset(1); param(NUM, VMXN); r = call(sym("sv_volt_set"), PARAM);
-        expect("VOLT -20.475 (exact) accepted", r, 0, m(OUTSTATE, OUT_BASE | BIT23, VSET, VMX, VTRIG, VMX), null);
+        expect("VOLT -20.475 (exact) accepted", r, 0, m(OUTSTATE, outBase | BIT23, VSET, VMX, VTRIG, VMX), null);
         for (double bad : new double[]{-25, 25, -20.6, 20.6}) {
             reset(1); param(NUM, f(bad)); r = call(sym("sv_volt_set"), PARAM);
             expect("VOLT " + bad + " -> -31 (-222), nothing changed", r, ERR_RANGE, m(), null);
             check("VOLT " + bad + " no event posted", !r.log.contains("post_5C4A") && !r.log.contains("irq_enter"), dump(r));
         }
-        reset(1); wr(OUTSTATE, OUT_BASE | BIT23 | 0x100); wr(PEND, 5); wr(VTRIG, f(2)); param(NUM, f(4)); r = call(sym("sv_volt_set"), PARAM);
-        expect("VOLT 4 keeps other OUTSTATE bits and a pending VOLT:TRIG", r, 0, m(OUTSTATE, OUT_BASE | 0x100, VSET, f(4)), null);
+        reset(1); wr(OUTSTATE, outBase | BIT23 | 0x100); wr(PEND, 5); wr(VTRIG, f(2)); param(NUM, f(4)); r = call(sym("sv_volt_set"), PARAM);
+        expect("VOLT 4 keeps other OUTSTATE bits and a pending VOLT:TRIG", r, 0, m(OUTSTATE, outBase | 0x100, VSET, f(4)), null);
 
         // ---- SCPI VOLT? -------------------------------------------------------------------------
-        Object[][] vq = {{OUT_BASE | BIT23, NUM, 0L, FM5}, {OUT_BASE, NUM, 0L, F5}, {OUT_BASE, KW, 0L, VMXN},
-                         {OUT_BASE | BIT23, KW, 1L, VMX}};
+        Object[][] vq = {{outBase | BIT23, NUM, 0L, FM5}, {outBase, NUM, 0L, F5}, {outBase, KW, 0L, VMXN},
+                         {outBase | BIT23, KW, 1L, VMX}};
         for (Object[] c : vq) {
             reset(1); wr(VSET, F5); wr(OUTSTATE, (Long) c[0]); param((Integer) c[1], (Long) c[2]);
             r = call(sym("sv_volt_q"), PARAM, OUT);
@@ -562,8 +562,8 @@ public class EmulateA0203 extends PanelLimitChecks {
         expect("VOLT:TRIG MIN -> 20.475 pending 7", r, 0, m(VTRIG, VMX, PEND, 7), null);
         reset(1); param(NUM, f(-25)); r = call(sym("sv_vtrig_set"), PARAM);
         expect("VOLT:TRIG -25 -> -31, nothing changed", r, ERR_RANGE, m(), null);
-        Object[][] tq = {{7L, OUT_BASE, -3.0}, {5L, OUT_BASE | BIT23, 3.0}, {0L, OUT_BASE | BIT23, -3.0},
-                         {0L, OUT_BASE, 3.0}, {1L, OUT_BASE | BIT23, -3.0}, {1L, OUT_BASE, 3.0}};
+        Object[][] tq = {{7L, outBase, -3.0}, {5L, outBase | BIT23, 3.0}, {0L, outBase | BIT23, -3.0},
+                         {0L, outBase, 3.0}, {1L, outBase | BIT23, -3.0}, {1L, outBase, 3.0}};
         for (Object[] c : tq) {
             reset(1); wr(VTRIG, F3); wr(PEND, (Long) c[0]); wr(OUTSTATE, (Long) c[1]); param(NUM, 0);
             r = call(sym("sv_vtrig_q"), PARAM, OUT);
@@ -576,15 +576,15 @@ public class EmulateA0203 extends PanelLimitChecks {
         // ---- trigger (*TRG, TRIG:IMM, INIT ... ) -----------------------------------------------
         reset(1); wr(TRIG_ARMED, 1); wr(PEND, 7); wr(VTRIG, F3); wr(VSET, F5); r = call(sym("sv_trigger"));
         expect("trigger, pending 7 -> REV and VSET 3 committed, pending cleared", r, 0,
-            m(OUTSTATE, OUT_BASE | BIT23, VSET, F3, PEND, 0, TRIG_ARMED, 0), List.of("irq_enter", "irq_leave", "FUN_7795", "post_5C4A"));
+            m(OUTSTATE, outBase | BIT23, VSET, F3, PEND, 0, TRIG_ARMED, 0), List.of("irq_enter", "irq_leave", "FUN_7795", "post_5C4A"));
         check("trigger commit under IE mask before FUN_7795", caveWrites.size() == 2 && caveWrites.stream().allMatch(s -> s.endsWith("IE=" + IE_MASKED))
             && r.log.indexOf("irq_leave") < r.log.indexOf("FUN_7795"), caveWrites + " " + r.log);
-        reset(1); wr(TRIG_ARMED, 1); wr(PEND, 5); wr(VTRIG, F3); wr(VSET, F5); wr(OUTSTATE, OUT_BASE | BIT23 | 0x100);
+        reset(1); wr(TRIG_ARMED, 1); wr(PEND, 5); wr(VTRIG, F3); wr(VSET, F5); wr(OUTSTATE, outBase | BIT23 | 0x100);
         r = call(sym("sv_trigger"));
-        expect("trigger, pending 5 -> NORM (INIT:CONT keeps armed)", r, 0, m(OUTSTATE, OUT_BASE | 0x100, VSET, F3, PEND, 0), null);
+        expect("trigger, pending 5 -> NORM (INIT:CONT keeps armed)", r, 0, m(OUTSTATE, outBase | 0x100, VSET, F3, PEND, 0), null);
         reset(1); wr(TRIG_ARMED, 0); wr(PEND, 7); wr(VTRIG, F3); wr(VSET, F5); r = call(sym("sv_trigger"));
         expect("trigger not armed -> nothing applied", r, 0, m(), null);
-        reset(1); wr(TRIG_ARMED, 1); wr(PEND, 1); wr(VTRIG, F3); wr(VSET, F5); wr(OUTSTATE, OUT_BASE | BIT23);
+        reset(1); wr(TRIG_ARMED, 1); wr(PEND, 1); wr(VTRIG, F3); wr(VSET, F5); wr(OUTSTATE, outBase | BIT23);
         r = call(sym("sv_trigger"));
         expect("trigger, legacy pending 1 -> polarity untouched", r, 0, m(VSET, F3, PEND, 0, TRIG_ARMED, 0), null);
         check("legacy pending: no critical section in the patch", !r.log.contains("irq_enter"), r.log.toString());
@@ -652,7 +652,7 @@ public class EmulateA0203 extends PanelLimitChecks {
         check("new stable sweep replaces mixed sweep", r.error == null && r.r0 == 0 && r.out == F5, dump(r));
 
         // ---- front panel ---------------------------------------------------------------------------
-        reset(1); wr(VSET, F5); wr(OUTSTATE, OUT_BASE | BIT23); r = call(sym("sv_fp_get"), OUT);
+        reset(1); wr(VSET, F5); wr(OUTSTATE, outBase | BIT23); r = call(sym("sv_fp_get"), OUT);
         check("front-panel get REV -> -5, min pointer -> -Vmax in ROM",
             r.error == null && r.out == FM5 && ext2d(r.r0e) == -5.0 && rd(FP_MINPTR) == sym("vtab") + 1 && rd(sym("vtab") + 1) == VMXN
                 && r.diff.equals(m(FP_MINPTR, sym("vtab") + 1)), dump(r));
@@ -669,20 +669,20 @@ public class EmulateA0203 extends PanelLimitChecks {
                 r.error == null && ptr >= sym("vtab") && ptr < sym("sv_end") && w2d(rd(ptr)) == -w2d(vm), dump(r));
         }
         reset(1); r = call(sym("sv_fp_set"), FM5);
-        expect("front-panel set -5 -> REV, VSET 5", r, 0, m(OUTSTATE, OUT_BASE | BIT23, VSET, F5, VTRIG, F5), List.of("post_5BC6", "post_5C4A"));
+        expect("front-panel set -5 -> REV, VSET 5", r, 0, m(OUTSTATE, outBase | BIT23, VSET, F5, VTRIG, F5), List.of("post_5BC6", "post_5C4A"));
         reset(1); r = call(sym("sv_fp_set"), f(-21));
         expect("front-panel set -21 -> -31, nothing changed", r, ERR_RANGE, m(), null);
         // knob/arrow sequence across zero: +0.1 -> -0.1 -> 0.0 (|f(-0.1)| == f(0.1) exactly in TI format)
         reset(1); wr(VSET, f(0.1)); wr(VTRIG, f(0.1)); r = call(sym("sv_fp_set"), f(-0.1));
-        expect("front-panel step +0.1 -> -0.1: REV, VSET/VTRIG stay 0.1", r, 0, m(OUTSTATE, OUT_BASE | BIT23), List.of("post_5BC6", "post_5C4A"));
+        expect("front-panel step +0.1 -> -0.1: REV, VSET/VTRIG stay 0.1", r, 0, m(OUTSTATE, outBase | BIT23), List.of("post_5BC6", "post_5C4A"));
         check("front-panel step +0.1 -> -0.1: VSET reads 0.1", rd(VSET) == f(0.1) && rd(VTRIG) == f(0.1), dump(r));
         r = call(sym("sv_fp_get"), OUT);
         check("front-panel get after step shows -0.1", r.error == null && r.out == f(-0.1) && ext2d(r.r0e) == w2d(f(-0.1)), dump(r));
-        reset(1); wr(OUTSTATE, OUT_BASE | BIT23); wr(VSET, f(0.1)); wr(VTRIG, f(0.1)); r = call(sym("sv_fp_set"), F0);
-        expect("front-panel step -0.1 -> 0.0: NORM, VSET 0", r, 0, m(OUTSTATE, OUT_BASE, VSET, F0, VTRIG, F0), List.of("post_5BC6", "post_5C4A"));
+        reset(1); wr(OUTSTATE, outBase | BIT23); wr(VSET, f(0.1)); wr(VTRIG, f(0.1)); r = call(sym("sv_fp_set"), F0);
+        expect("front-panel step -0.1 -> 0.0: NORM, VSET 0", r, 0, m(OUTSTATE, outBase, VSET, F0, VTRIG, F0), List.of("post_5BC6", "post_5C4A"));
 
         for (int pol : new int[]{0, 1}) for (int staged : new int[]{0, 1}) {
-            reset(1); wr(OUTSTATE, OUT_BASE | (pol * BIT23)); wr(VSET, F5);
+            reset(1); wr(OUTSTATE, outBase | (pol * BIT23)); wr(VSET, F5);
             param(NUM, staged == 0 ? F3 : FM3); r = call(sym("sv_vtrig_set"), PARAM);
             long slot = rd(0x881AE7) + 0x43 + 16;   // *SAV 1
             long[] record = new long[16];
@@ -718,12 +718,11 @@ public class EmulateA0203 extends PanelLimitChecks {
         if (failures != 0) throw new IllegalStateException(failures + " emulation failures");
     }
 
-    // ---- OUTP:REL:POL NORM|REV|AUTO and the persistent AUTO preference ---------------------------
+    // ---- OUTP:REL:POL NORM|REV|AUTO and the AUTO bit in the state record ---------------------------
     private void relayMode(long[] meas, long[] mtr) throws Exception {
         long F3 = f(3), FM3 = f(-3), F5 = f(5), FM5 = f(-5);
         long ERR_HW = 0xFFFFFFDDL;   // -35, stock "Hardware missing"
         reset(1);
-        long cfgAuto = rd(CONFIG), cfgManual = cfgAuto & ~autoMask;
         check("cinit choice table -> pol_sstr / pol_vals / pol_disp",
             rd(POL_TABLE) == sym("pol_sstr") && rd(POL_TABLE + 1) == sym("pol_vals") && rd(POL_TABLE + 2) == sym("pol_disp"),
             Long.toHexString(rd(POL_TABLE)));
@@ -748,7 +747,7 @@ public class EmulateA0203 extends PanelLimitChecks {
 
         // queries
         for (int auto = 0; auto <= 1; auto++) for (int rev = 0; rev <= 1; rev++) {
-            reset(auto == 1 ? 1 : 2); wr(OUTSTATE, OUT_BASE | (rev * BIT23)); wr(OUT, 0x12345678);
+            reset(auto == 1 ? 1 : 2); wr(OUTSTATE, outBase | (rev * BIT23)); wr(OUT, 0x12345678);
             Result r = call(sym("sv_pol_q"), PARAM, OUT);
             check("OUTP:REL:POL? -> " + answers[2 * auto + rev], r.error == null && r.r0 == 0
                 && r.out == 2 * auto + rev && r.diff.isEmpty(), dump(r));
@@ -772,25 +771,19 @@ public class EmulateA0203 extends PanelLimitChecks {
         reset(0); r = call(0x592D, PARAM, OUT);
         check("stock OUTP:REL:POL? absent also -35", r.error == null && r.r0 == ERR_HW, dump(r));
 
-        // manual -> AUTO: one CONFIG word write and checksum under the NVRAM lock, limits cleared
-        String nvWrite = String.format("nv_%04x(%x,%x,%x)", NV_WRITE, CONFIG_WORD - 1, CONFIG - 1, 2);
+        // manual -> AUTO: only the state-word bit, in RAM like NORM/REV; limits cleared
+        int autoBit = Long.numberOfTrailingZeros(autoMask);
         reset(2); wr(OUTSTATE, OUT_BASE | BIT23); wr(LIM_ACTIVE, 3); wr(LIM_FLASH, 1); wr(PARAM + 1, 2);
         r = call(sym("sv_pol_set"), PARAM);
-        List<String> nv = r.log.stream().filter(x -> x.startsWith("nv_")).toList();
-        expect("manual -> AUTO: only CONFIG bit set, polarity kept, limits cleared", r, 0,
-            m(CONFIG, cfgAuto, LIM_ACTIVE, 0, LIM_FLASH, 0), null);
-        check("manual -> AUTO: lock, pair write of CONFIG, checksum, unlock; no sequencer post",
-            nv.size() == 4 && nv.get(0).startsWith(String.format("nv_%04x(4,0,", NV_LOCK))
-                && nv.get(1).equals(nvWrite)
-                && nv.get(2).startsWith(String.format("nv_%04x(%x,", NV_CHECKSUM, CONFIG_WORD - 1))
-                && nv.get(3).startsWith(String.format("nv_%04x(4,", NV_UNLOCK))
-                && !r.log.contains("post_5C4A"), r.log.toString());
-        check("only bit " + Long.numberOfTrailingZeros(autoMask) + " differs", (cfgAuto ^ cfgManual) == autoMask, "");
-        // repeated selections: no EEPROM write, no side effects
+        expect("manual -> AUTO: only state bit " + autoBit + " set, polarity kept, limits cleared", r, 0,
+            m(OUTSTATE, OUT_BASE | BIT23 | autoMask, LIM_ACTIVE, 0, LIM_FLASH, 0), null);
+        check("manual -> AUTO: under IE mask, no NVRAM access, no sequencer post",
+            r.log.indexOf("irq_enter") >= 0 && r.log.indexOf("irq_enter") < r.log.indexOf("irq_leave")
+                && r.log.stream().noneMatch(x -> x.startsWith("nv_")) && !r.log.contains("post_5C4A"), r.log.toString());
+        // repeated selections: no side effects
         reset(1); wr(LIM_ACTIVE, 3); wr(PARAM + 1, 2);
         r = call(sym("sv_pol_set"), PARAM);
-        expect("AUTO -> AUTO: no write, limits kept", r, 0, m(), null);
-        check("AUTO -> AUTO: no NVRAM access", r.log.stream().noneMatch(x -> x.startsWith("nv_")), r.log.toString());
+        expect("AUTO -> AUTO: nothing changed, limits kept", r, 0, m(), null);
         reset(2); wr(LIM_ACTIVE, 3); wr(PARAM + 1, 1);
         r = call(sym("sv_pol_set"), PARAM);
         expect("manual REV: stock setter only", r, 0, m(OUTSTATE, OUT_BASE | BIT23), List.of("post_5C4A"));
@@ -802,31 +795,46 @@ public class EmulateA0203 extends PanelLimitChecks {
             dump(stock) + " / " + dump(r));
         // AUTO -> NORM/REV: leaves AUTO, programs the polarity, signed trigger data back to stock magnitudes
         for (int sel = 0; sel <= 1; sel++) {
-            reset(1); wr(OUTSTATE, OUT_BASE | ((1 - sel) * BIT23)); wr(PEND, 7); wr(VTRIG, F3); wr(LIM_ACTIVE, 3);
+            reset(1); wr(OUTSTATE, outBase | ((1 - sel) * BIT23)); wr(PEND, 7); wr(VTRIG, F3); wr(LIM_ACTIVE, 3);
             wr(PARAM + 1, sel);
             r = call(sym("sv_pol_set"), PARAM);
             expect("AUTO -> " + keys[sel] + ": manual, polarity programmed, pending 7 -> 1", r, 0,
-                m(CONFIG, cfgManual, OUTSTATE, OUT_BASE | (sel * BIT23), PEND, 1, LIM_ACTIVE, 0), List.of("post_5C4A"));
+                m(OUTSTATE, OUT_BASE | (sel * BIT23), PEND, 1, LIM_ACTIVE, 0), List.of("post_5C4A"));
             check("AUTO -> " + keys[sel] + ": trigger metadata under IE mask",
-                r.log.indexOf("irq_enter") >= 0 && r.log.indexOf("irq_enter") < r.log.indexOf("irq_leave"), r.log.toString());
+                r.log.indexOf("irq_enter") >= 0 && r.log.indexOf("irq_enter") < r.log.indexOf("irq_leave")
+                    && r.log.stream().noneMatch(x -> x.startsWith("nv_")), r.log.toString());
         }
         reset(1); wr(PEND, 0); wr(VTRIG, FM3); wr(PARAM + 1, 0);
         r = call(sym("sv_pol_set"), PARAM);
         expect("AUTO -> NORM: recalled opposite-sign VTRIG marker -> magnitude", r, 0,
-            m(CONFIG, cfgManual, VTRIG, F3), null);
+            m(OUTSTATE, OUT_BASE, VTRIG, F3), null);
         reset(1); wr(PEND, 1); wr(VTRIG, F3); wr(PARAM + 1, 0);
         r = call(sym("sv_pol_set"), PARAM);
-        expect("AUTO -> NORM: stock pending 1 kept", r, 0, m(CONFIG, cfgManual), null);
+        expect("AUTO -> NORM: stock pending 1 kept", r, 0, m(OUTSTATE, OUT_BASE), null);
         // panel setter index and the COMP POL entry (same routine, sel 0/1)
         reset(2); r = call(sym("sv_pol_apply"), 2);
-        expect("panel RELAY polarity AUTO", r, 0, m(CONFIG, cfgAuto), null);
+        expect("panel RELAY polarity AUTO", r, 0, m(OUTSTATE, OUT_BASE | autoMask), null);
         reset(1); r = call(sym("sv_pol_apply"), 1);
-        expect("COMP POL / panel REV from AUTO -> manual REV", r, 0, m(CONFIG, cfgManual, OUTSTATE, OUT_BASE | BIT23), null);
+        expect("COMP POL / panel REV from AUTO -> manual REV", r, 0, m(OUTSTATE, OUT_BASE | BIT23), null);
         resetMode(0, true); r = call(sym("sv_pol_apply"), 1);
         expect("panel / COMP POL absent -> -35", r, ERR_HW, m(), null);
 
+        // the mode follows the NORM/REV rules: *SAV/*RCL copy it with the record, *RST selects manual
+        long slot = rd(0x881AE7) + 0x43 + 16;   // *SAV 1
+        for (int auto = 0; auto <= 1; auto++) {
+            reset(auto == 1 ? 1 : 2); wr(OUTSTATE, outBase | BIT23);
+            r = call(0x6191, 1);
+            check("*SAV " + (auto == 1 ? "AUTO" : "manual") + " stores the mode bit", r.error == null
+                && rd(slot + 15) == (outBase | BIT23), dump(r));
+            wr(OUTSTATE, OUT_BASE | (auto == 1 ? 0 : autoMask));
+            r = call(0x6144, slot);
+            check("*RCL restores " + (auto == 1 ? "AUTO" : "manual") + " and the polarity",
+                r.error == null && (rd(OUTSTATE) & (autoMask | BIT23)) == ((outBase & autoMask) | BIT23), dump(r));
+        }
+        reset(1); wr(OUTSTATE, outBase | BIT23); r = call(rd(0x880080));
+        check("*RST selects manual NORM", r.error == null && (rd(OUTSTATE) & (autoMask | BIT23)) == 0, dump(r));
         // manual: VOLT keeps polarity and the stock range
-        reset(2); wr(OUTSTATE, OUT_BASE | BIT23); param(NUM, F5);
+        reset(2); wr(OUTSTATE, outBase | BIT23); param(NUM, F5);
         r = call(sym("sv_volt_set"), PARAM);
         expect("manual REV + VOLT 5: polarity stays REV", r, 0, m(VSET, F5, VTRIG, F5), null);
         reset(2); param(NUM, FM5);
@@ -853,7 +861,7 @@ public class EmulateA0203 extends PanelLimitChecks {
         wr(BUFFER, 1); stubValue.put(O_MEAS[0], F5); wr(OUT, 0x12345678);
         r = call(O_MEAS[0], PARAM, OUT);
         check("manual fetch of untagged acquisition: stock", r.error == null && r.r0 == 0 && r.out == F5, dump(r));
-        wr(CONFIG, rd(CONFIG) | autoMask); wr(OUT, 0x12345678);
+        wr(OUTSTATE, rd(OUTSTATE) | autoMask); wr(OUT, 0x12345678);
         r = call(O_MEAS[0], PARAM, OUT);
         check("AUTO fetch of manual acquisition -> 0x57 (603), *out untouched", r.error == null && r.r0 == 0x57
             && r.out == 0x12345678, dump(r));

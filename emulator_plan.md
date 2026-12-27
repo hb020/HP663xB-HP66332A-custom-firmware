@@ -179,7 +179,7 @@ The 6634B top photo provides the clearest component markings. Where a reference 
 
 - `.cinit` at startup (66332A: 304 records; 663xB: 301). On the 663xB, RAM code is copied from `0xD2C9..0xD448` to `0x87FE00`.
 - Serial port 0 and Timer 1 register use, the RAM-resident sequencer (triples, delays, type-1 DRR0 capture to `0x8805B0`), and commands `0xC1`/`0xC2` (DACs), `0xCC` (status/option probe: active-low presence in bit 2), CF latch: all in `OUTPUT_HANDLING.md`.
-- The NVRAM layout, CONFIG word (AUTO = bit 10 in the patched images) and the lock/write/checksum routines are known (`CALIBRATION_EXPORT.md`, `getnvram.py`); `nvram_1.bin`/`nvram_2.bin` are real dumps.
+- The NVRAM layout, state record (AUTO = bit 30 of the packed state flags in the patched images) and the lock/write/checksum routines are known (`CALIBRATION_EXPORT.md`, `getnvram.py`); `nvram_1.bin`/`nvram_2.bin` are real dumps.
 - Firmware-side panel routines are identified (`FUN_488A` keypad editor, display task, annunciator word incl. `0x100` Prot overlay, knob `FUN_5FCB`). They run on the DSP and exchange data with the front-panel µP over the UART.
 - `EmulateA0203/A0204` (Ghidra p-code) define the expected behaviour of the patched routines; they serve as regression references.
 

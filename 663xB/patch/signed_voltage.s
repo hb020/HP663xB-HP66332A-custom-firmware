@@ -2,9 +2,10 @@
 ; signed_voltage.s : HP/Agilent/Keysight 663xB firmware A.01.04 -> A.02.04
 ;
 ; Feature: OUTP:REL:POL accepts NORM, REV and AUTO (also the front-panel RELAY
-; polarity item). AUTO is persisted in CONFIG bit AUTO_BIT (relay_mode.inc) and
-; queries as AUTO_NORM / AUTO_REV. Only in AUTO, with Relay Option 760 fitted,
-; the sign of the programmed voltage selects the output relay polarity.
+; polarity item). AUTO is bit AUTO_BIT of the state record (relay_mode.inc),
+; saved, recalled and reset like NORM/REV, and queries as AUTO_NORM / AUTO_REV.
+; Only in AUTO, with Relay Option 760 fitted, the sign of the programmed
+; voltage selects the output relay polarity.
 ;     v <  0  -> polarity REV  (bit 23 of @0x1B1F = 1), magnitude |v| programmed
 ;     v >= 0  -> polarity NORM (bit 23 of @0x1B1F = 0)
 ; In manual mode (NORM/REV, the default) and without the option, voltage
@@ -71,16 +72,10 @@
         .set    IRQ_ENTER,      0x87ff2b ; R0 = IE; IE = @0x1D69  (TRAPU 0 / RETIU)
         .set    IRQ_LEAVE,      0x8EF9   ; IE = arg1                (clobbers AR0)
         .set    POL_SET,        0x5B7E   ; int f(int rev): stock programmed-polarity setter
-        .set    NV_LOCK,        0x9B47   ; f(4, 0): take the NVRAM lock
-        .set    NV_UNLOCK,      0x9B7D   ; f(4): release it
-        .set    NV_WRITE,       0x2B37   ; f(word, ptr, count): write EEPROM words
-        .set    NV_CHECKSUM,    0x2B9E   ; f(word): rewrite that section's checksum
         .set    STR_NORM,       0x0FFF   ; keyword "NORM"
         .set    STR_REV,        0x0FF6   ; keyword "REV" / "REVERSE"
         .set    DISP_NORM,      0x0FFF   ; panel text "NORM" (stock list 0x134F)
         .set    DISP_REV,       0x0FF1   ; panel text "REV"
-        .set    CONFIG_WORD,    0x3F     ; EEPROM word of the CONFIG flags
-        .set    CONFIG_FLAGS,   0x0466   ; its RAM mirror (bits 0..9 stock)
 
         .set    ORIG_VOLT_SET,  0x66EB
         .set    ORIG_VOLT_Q,    0x66FE

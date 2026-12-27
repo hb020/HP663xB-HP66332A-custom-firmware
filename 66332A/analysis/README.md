@@ -82,7 +82,7 @@ Original SHA-256: `187d6ec1519be3da28678c3fdec4fd9eba6dbb97b11d05023873309e495fc
 
 ### Firmware A.02.03 patch
 
-[`../patch/`](../patch) builds [`66332A-A.02.03.BIN`](../66332A-A.02.03.BIN) from the original image. With Relay Option 760 fitted and `OUTP:REL:POL AUTO` selected (stored in CONFIG bit 10, see [relay_mode.inc](../../common/relay_mode.inc)), the sign of the programmed voltage selects the relay polarity; in manual mode (`NORM`/`REV`) or without the option, behaviour is unchanged. The patched image was never programmed into a device.
+[`../patch/`](../patch) builds [`66332A-A.02.03.BIN`](../66332A-A.02.03.BIN) from the original image. With Relay Option 760 fitted and `OUTP:REL:POL AUTO` selected (bit 30 of the state record, saved and recalled like the polarity, see [relay_mode.inc](../../common/relay_mode.inc)), the sign of the programmed voltage selects the relay polarity; in manual mode (`NORM`/`REV`) or without the option, behaviour is unchanged. The patched image was never programmed into a device.
 
 | Path | Content |
 |---|---|

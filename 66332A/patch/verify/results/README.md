@@ -8,8 +8,8 @@ These files are the output of the verification run documented in [OUTPUT_HANDLIN
 
 | File | Content |
 |---|---|
-| `verify_disasm_A0203.txt` | Ghidra's listing of the patch (`0xD400..0xD6F2`), including the Vmax table and Protect menu data, the per-routine stack and register check, splice and heap checks, and the version strings. |
-| `emulate_A0203.txt` | 395 passing checks, including the OUTP:REL:POL NORM/REV/AUTO mode, the VOLT editor, knob, reset/recall and annunciator with and without Option 760. |
+| `verify_disasm_A0203.txt` | Ghidra's listing of the patch (`0xD400..0xD6E3`), including the Vmax table and Protect menu data, the per-routine stack and register check, splice and heap checks, and the version strings. |
+| `emulate_A0203.txt` | 405 passing checks, including the OUTP:REL:POL NORM/REV/AUTO mode, the VOLT editor, knob, reset/recall and annunciator with and without Option 760. |
 
 Both files contain only output about the added patch code; they contain no stock ROM code or text.
 

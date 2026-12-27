@@ -1,18 +1,19 @@
-; Shared C32 code: persistent relay polarity mode (OUTP:REL:POL NORM|REV|AUTO).
+; Shared C32 code: relay polarity mode (OUTP:REL:POL NORM|REV|AUTO).
 ; The enclosing model source supplies the stock addresses.
 ;
-; AUTO_BIT is the bit of the CONFIG flag word (EEPROM word CONFIG_WORD, RAM
-; mirror @CONFIG_FLAGS) that stores the AUTO preference. It is the only place
-; the bit number is defined in firmware; every access below derives its mask
-; by shifting, so any bit 0..31 assembles. The A.02.03 emulator reads the
-; value from this line; getnvram.py RELAY_AUTO_BIT must match it (checked by
-; test_getcal.py). Bits 0..9 have stock meanings; bits 10..31 have no
-; stock use found (CALIBRATION_EXPORT.md).
-        .set    AUTO_BIT, 10
+; AUTO_BIT is the bit of the live output state word @OUTSTATE (word 15 of the
+; 16-word state record) that holds the AUTO preference, next to the stock
+; polarity bit 23. It is the only place the bit number is defined in firmware;
+; every access below derives its mask by shifting. No stock code reads or
+; writes bits 30/31: *SAV, *RCL, *RST and power-on (OUTP:PON:STAT) copy the
+; bit with the record, so AUTO follows the same rules as NORM/REV. The
+; emulators read the value from this line; getnvram.py RELAY_AUTO_BIT must
+; match it (checked by test_getcal.py).
+        .set    AUTO_BIT, 30
 
 ; R0 = stored AUTO preference (0/1), flags set from R0. Clobbers R0 only.
 sv_pref:
-        ldi     @CONFIG_FLAGS,r0
+        ldi     @OUTSTATE,r0
         lsh     -AUTO_BIT,r0
         and     1,r0
         rets
@@ -109,12 +110,11 @@ sv_pol_mget:
         ldi     r1,r0
         rets
 
-; int sv_set_mode(int auto)      persist the preference; caller checked the option.
-;   Unchanged: no EEPROM write and no side effects. Otherwise update the CONFIG
-;   word under the stock NVRAM lock with the stock pair write and section
-;   checksum (as COMP RLYPON does), clear both panel voltage limits, and when
-;   leaving AUTO turn signed trigger metadata back into stock magnitudes.
-;   The stock EEPROM writer reports no status, so neither can this routine.
+; int sv_set_mode(int auto)      select the mode; caller checked the option.
+;   Unchanged: no side effects. Otherwise update AUTO_BIT in the live state
+;   (RAM only, like the stock polarity setter) under the interrupt mask, when
+;   leaving AUTO turn signed trigger metadata back into stock magnitudes, and
+;   clear both panel voltage limits.
 sv_set_mode:
         push    ar3
         ldi     sp,ar3
@@ -123,44 +123,19 @@ sv_set_mode:
         call    sv_pref
         cmpi    r4,r0
         beq     sm_done
-        ldi     0,r0
-        push    r0
-        ldi     4,r0
-        push    r0
-        call    NV_LOCK
-        subi    2,sp
-        ldi     1,r1
-        lsh     AUTO_BIT,r1
-        ldi     @CONFIG_FLAGS,r0
-        andn    r1,r0
-        cmpi    0,r4
-        beq     sm_store
-        or      r1,r0
-sm_store:
-        sti     r0,@CONFIG_FLAGS
-        ldi     2,r0
-        push    r0
-        ldi     0x88,r0
-        lsh     16,r0
-        or      CONFIG_FLAGS-1,r0
-        push    r0
-        ldi     CONFIG_WORD-1,r0
-        push    r0
-        call    NV_WRITE
-        subi    3,sp
-        ldi     CONFIG_WORD-1,r0
-        push    r0
-        call    NV_CHECKSUM
-        subi    1,sp
-        ldi     4,r0
-        push    r0
-        call    NV_UNLOCK
-        subi    1,sp
-        call    vl_clear
-        cmpi    0,r4
-        bne     sm_done
         call    IRQ_ENTER
         push    r0
+        ldi     1,r1
+        lsh     AUTO_BIT,r1
+        ldi     @OUTSTATE,r0
+        andn    r1,r0
+        cmpi    0,r4
+        beq     sm_manual
+        or      r1,r0
+        sti     r0,@OUTSTATE
+        b       sm_leave
+sm_manual:
+        sti     r0,@OUTSTATE
         ldi     @VTRIG_PEND,r1
         tstb    4,r1
         beq     sm_idle
@@ -170,8 +145,10 @@ sm_idle:
         ldf     @VTRIG,r0               ; drop a recalled opposite-sign marker
         absf    r0,r0
         stf     r0,@VTRIG
+sm_leave:
         call    IRQ_LEAVE
         subi    1,sp
+        call    vl_clear
 sm_done:
         ldi     0,r0
         pop     r4

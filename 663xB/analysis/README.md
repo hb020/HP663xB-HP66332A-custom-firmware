@@ -10,11 +10,11 @@ from [663xB-A.01.04.BIN](../663xB-A.01.04.BIN), not from the 66332A image.
 | Image | SHA-256 |
 |---|---|
 | Stock A.01.04 | `eefbbe4ecf28d7a29a3163ecee0d6e9eb8c7fc9f5c9f36582c762cecadb52c10` |
-| Patched A.02.04 | `56262dc74a6a6de007a384c5d1fe98c8b06675b7aa9c97e0778ce0dd7b542654` |
+| Patched A.02.04 | `8847050dcc76e5e2ee57a4e32276aeed55c638991a938c4de8671e7eb3f4e842` |
 
 ## What changes
 
-The signed-voltage behavior below applies only in AUTO mode (`OUTP:REL:POL AUTO`, stored in NVRAM CONFIG bit 10). `OUTP:REL:POL NORM`/`REV` (the default manual mode) keeps every stock behavior; see [relay polarity mode](../../README.md#relay-polarity-mode-outprelpol-normrevauto).
+The signed-voltage behavior below applies only in AUTO mode (`OUTP:REL:POL AUTO`, bit 30 of the state record, saved and recalled like the polarity). `OUTP:REL:POL NORM`/`REV` (the default manual mode) keeps every stock behavior; see [relay polarity mode](../../README.md#relay-polarity-mode-outprelpol-normrevauto).
 
 | With Relay Option 760, AUTO mode | A.02.04 behavior |
 |---|---|
@@ -86,8 +86,8 @@ and [complete hook/diff log](../patch/build/patch_log.txt).
 - Startup applies 301 `.cinit` records at `0xB8B9..0xC57A` (including
   terminator) and copies `0xD2C9..0xD448` to `0x87FE00`. The 66332A base
   `0xD400` would overwrite that RAM-code source. There are also nonzero data
-  **after** it. The patch occupies 741 words at `0xE300..0xE5E4` in the
-  zero-filled tail starting at `0xE2C7`. Of the 779 changed words, the other
+  **after** it. The patch occupies 726 words at `0xE300..0xE5D5` in the
+  zero-filled tail starting at `0xE2C7`. Of the 764 changed words, the other
   ones outside that region are the splices, menu pointer, heap ceiling,
   relay-mode hooks and revision characters listed in the build log.
 - Relay polarity mode: the `OUTP:REL:POL` setter/query leaf words `0x1F88`/`0x1F8B`
@@ -96,9 +96,8 @@ and [complete hook/diff log](../patch/build/patch_log.txt).
   table for `0x880103` (`0xB99B`/`0xB99C`/`0xB99D`: keywords, values and panel text) and the panel RELAY polarity object at
   `0x8819ED` (`0xBF42`/`0xBF43`) get `NORM`/`REV`/`AUTO`, and the COMP `POL`
   calls at `0x0A85`/`0x0A8A` (stock `0x5B7E`) go to `sv_pol_apply`. The AUTO
-  flag is bit 10 of the CONFIG word at NVRAM word `0x3F` (RAM `0x880466`),
-  written with the stock lock `0x9B47`, pair write `0x2B37`, checksum `0x2B9E`
-  and unlock `0x9B7D`.
+  flag is bit 30 of state word 15 (`0x881B1F`), so stock `*SAV`/`*RCL`/`*RST`
+  carry it like the polarity bit 23; a mode change never writes the EEPROM.
 - The Protect list pointer is at `0x339E`. The VOLT object is at `0x881B5F`;
   the two editor hooks (`0x487C`, `0x4884`) and two knob hooks (`0x6097`,
   `0x60A4`) see the request before the stock directional clamp. The display
@@ -142,7 +141,7 @@ Override `GHIDRA_HEADLESS` if Ghidra is not installed through Homebrew.
 |---|---|
 | [Ghidra disassembly and hook check](../patch/verify/results/verify_disasm_A0204.txt) | Hook destinations, Protect list, heap ceiling, version strings and patch stack checks passed. |
 | [Comparison with GNU objdump and the image](../patch/verify/results/compare_listing_A0204.txt) | 653 instructions and 88 voltage-table/menu data words; 0 mismatches. |
-| [Ghidra execution](../patch/verify/results/emulate_A0204.txt) | 399 checks passed, 0 failed, no memory faults. Covers signed programming and measurements, save/recall, panel editing with and without the option and in manual mode, reset, flash expiry across tick wrap, and the `OUTP:REL:POL NORM\|REV\|AUTO` setter, query, panel item, COMP POL entry and CONFIG-bit NVRAM write. |
+| [Ghidra execution](../patch/verify/results/emulate_A0204.txt) | 408 checks passed, 0 failed, no memory faults. Covers signed programming and measurements, save/recall, panel editing with and without the option and in manual mode, reset, flash expiry across tick wrap, and the `OUTP:REL:POL NORM\|REV\|AUTO` setter, query, panel item, COMP POL entry, and the AUTO bit through `*SAV`/`*RCL`/`*RST`. |
 
 Emulation runs the real B range check, setters, trigger routine, save and
 recall-copy routines, and interrupt restore. The serial status transaction,

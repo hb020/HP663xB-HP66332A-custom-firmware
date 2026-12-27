@@ -4,13 +4,16 @@
 ; The model range is 0..Vmax unless Option 760 is fitted and AUTO is selected.
 ;
 ; The enclosing model source supplies the stock addresses. ACTIVE distinguishes
-; an unset limit from a user limit of 0 V.
+; an unset limit from a user limit of 0 V. LIM_MODE is the relay mode (sv_pref)
+; in which the limits were set: a recall into another mode clears them, as a
+; mode change does.
         .set    ACTIVE,  0x32f8
         .set    USER_LO, 0x32f9
         .set    USER_HI, 0x32fa
         .set    ITEM_MIN,0x32fb
         .set    STARTED, 0x32fc
         .set    FLASH,   0x32fd
+        .set    LIM_MODE,0x32fe
 
 ; R1=model minimum, R2/R3=effective limits, AR1=nonzero for AUTO with Option 760.
 vl_bounds:
@@ -209,11 +212,16 @@ vl_save_hi:
         or      2,r1
 vl_save_flags:
         sti     r1,@ACTIVE
+        call    sv_pref
+        sti     r0,@LIM_MODE
         ldi     0,r0
         pop     ar3
         rets
 
 vl_recall:
+        call    sv_pref
+        cmpi    @LIM_MODE,r0
+        bne     vl_clear
         call    vl_bounds
         ldf     @VSET,r0
         cmpi    0,ar1
