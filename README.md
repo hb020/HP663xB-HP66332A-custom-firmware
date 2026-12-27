@@ -20,11 +20,15 @@
 - [NVRAM dump tool for these PSUs](#nvram-dump-tool-for-these-psus)
 - [Documentation](#documentation)
 
+![front](img/front.png)
+
 # Goal of the repository
 
 This repo holds work on NVRAM and the ROMs of the HPAK 663xB / 66332A (and other compatible models)
 
-The HP/Agilent/Keysight 663xB and 66332A power supplies are quite popular because of their capability to source and sink current. With the relay option (opt 760) [see my version here](https://github.com/hb020/HP6632B_relay_board), they can even become 4 quadrant power supplies. 
+The HP/Agilent/Keysight 663xB and 66332A power supplies are quite popular because of their capability to source and sink current. With the [relay option (opt 760)](https://github.com/hb020/HP6632B_relay_board) and [front connectors (opt 020)](https://github.com/hb020/HP6632B_binding_posts) , they can even become nice 4 quadrant bench power supplies. 
+
+![opt760](img/opt760.png)  ![opt020](img/opt020.png)
 
 # New ROM with more functionality
 
