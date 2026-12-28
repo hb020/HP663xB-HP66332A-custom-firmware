@@ -99,12 +99,12 @@ The 6634B top photo provides the clearest component markings. Where a reference 
 | — | DG411DY | Quad SPST analog switch | Probably the 4:1 ADC input MUX (VMon/Imon_H/Imon_L/Imon_P) |
 | — | AD7524JR | 8-bit parallel multiplying DAC | Not on the block diagram. Hypothesis: with a comparator under Xilinx control it forms the **8-bit SAR "ADC" U242**; no 8-channel 8-bit ADC chip is visible in the photo. To be checked against the self-test timing |
 | — | AD586 | 5 V precision reference | ADC/DAC reference (0 … +5 V full scale) |
-| — | LM35DM (?) | Temperature sensor | `Temp_Amb` source |
-| — | OP27 ×4, TL072, MC1403 (?) | Op-amps, 2.5 V reference | Analog conditioning, not emulated |
-| — | 8-pin SO "9L12A", "8L12A" | Not identified | Candidates for the serial EEPROM. Identify the EEPROM in `hw-eeprom` |
+| — | LM35D | Temperature sensor | `Temp_Amb` source |
+| — | OP27 ×4, TL072, MC1403 | Op-amps, 2.5 V reference | Analog conditioning, not emulated |
+| — | Fairchild 93C86 (SO-8, "B03AD 93C86 AM8"), between the HCPL-2430 and U243 | 16-kbit Microwire serial EEPROM, used as 1024 × 16 | The NVRAM. The firmware sends Microwire commands with a 10-bit address: read `0x1800`+addr, write `0x1400`+addr, write enable `0x1300`. One logical NVRAM word is two 16-bit EEPROM words, low half first. Stock firmware uses EEPROM words `0x000–0x107` (663xB) or `0x000–0x105` (66332A). The rest, up to `0x3FF`, is never accessed. Marking read on the 6634B ([close-up](docs/6634B_pcb_cpu_eeprom.png)); the 66332A photo is too blurry to read but shows an 8-pin part in the same place |
 | — | DM74ALS174M | Hex D flip-flop | Probable static output latch (relay / `PM_Inhibit` / `SEC_PCLR`) |
 
-**Connectors on A2:** J210 (5-pin next to the Xilinx; Option 760 via W10), J211 (front panel via W11), J206 (4-pin power input), J203 (RI/DFI), two FFC connectors to A1 (A1 side: J307). The 66332A underside shows the slots along the isolation boundary and the through-hole pads for J231. Use these as landmarks when tracing SP0 through the optocoupler and checking connector continuity. The photo does not establish J231's pinout or identify the EEPROM.
+**Connectors on A2:** J210 (5-pin next to the Xilinx; Option 760 via W10), J211 (front panel via W11), J206 (4-pin power input), J203 (RI/DFI), two FFC connectors to A1 (A1 side: J307). The 66332A underside shows the slots along the isolation boundary and the through-hole pads for J231. Use these as landmarks when tracing SP0 through the optocoupler and checking connector continuity. The photo does not establish J231's pinout.
 
 **A1 main board (PCB 5020-2863 rev B1, shared by 66332A/6633B/6634B; assembly checkboxes 06633-60024 / 06634-60024):**
 - 66332A: high-range shunt RmHi (R473) = Dale SPU-53-1, **0.050 Ω 1 %**; output capacitor 100 µF 30 V; white box capacitor next to R403 marked "6,8K63" (≈ 6.8 µF 63 V).
@@ -186,7 +186,7 @@ The 6634B top photo provides the clearest component markings. Where a reference 
 ## Remaining unknowns
 
 - Memory addresses of the TMS9914A, the TL16C552 (both UARTs and its parallel port) and the GAL-decoded ports, including which path reads S201. Confirm the mappings in both ROM families rather than assuming them from the shared PCB.
-- The exact use of the AD7524 and whether U242 is a SAR built from it; the EEPROM part type.
+- The exact use of the AD7524 and whether U242 is a SAR built from it.
 - The **SP0 frame protocol to the Xilinx**: command/address encoding for each DAC, ADC, MUX channel, EEPROM and status/control bit; ADC streaming for the digitizer.
 - The **front-panel UART protocol**: display text/annunciator messages, key/RPG codes, keep-alives, error handling.
 - The Option 760 relay drive path from the firmware-controlled latch to J210 and the meaning of the remaining `0xCC` status bits.
@@ -200,7 +200,7 @@ The 6634B top photo provides the clearest component markings. Where a reference 
 - `hw-sp0-protocol`: full Xilinx frame protocol on SP0: per-device commands (U241, U244, 16-bit ADC + MUX, U242 channels, EEPROM read/write, status inputs, `OV_SCR*`, `PM_Inhibit`, `SEC_PCLR`, relay drive). Use the self-test code (E11–E15, E80) and the calibration routines as anchors.
 - `hw-gpib-uart`: confirm the TMS9914A and TL16C552 register maps against the firmware accesses (base addresses, register stride on the C32 bus, interrupt lines); RS-232 line-control usage (parity, flow, Break); use of the TL16C552 parallel port.
 - `hw-panel-protocol`: reverse the DSP ↔ front-panel 87C196 message protocol from the firmware side: display characters (14-segment + DP/comma), annunciator bits, key codes for the 4 × 8 matrix, RPG codes and the E220–E223 handling.
-- `hw-eeprom`: EEPROM addressing via the Xilinx; map `nvram_*.bin` and the checksum areas behind E1–E5.
+- `hw-eeprom`: EEPROM addressing via the Xilinx for the 93C86 (1024 × 16); map `nvram_*.bin` and the checksum areas behind E1–E5. Model the full 1024 words: initialize the words outside the logical image to `0xFFFF`, the erased state, and check that value on a bench dump.
 - `hw-digitizer`: 16-bit ADC sample streaming over SP0/DMA, the 15.6 µs base period, buffer handling, 66332A `Imon_P` combination.
 - `hw-relay760`: correlate the firmware's relay latch writes with J210 pins and verify the active-low `0xCC` presence bit with and without A6. Use the A2 photos to locate J210 and the A6 schematic to identify signals at J610; do not infer the driver from connector placement.
 - `hw-new-docs`: use the now-available 66332A A2 top and bottom views to plan continuity checks for the isolation boundary, J210/J211 and EEPROM. Fold in A2/A3 schematics or bench measurements as they become available.

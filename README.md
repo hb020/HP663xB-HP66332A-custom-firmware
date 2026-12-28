@@ -48,6 +48,8 @@ This new ROM provides 2 main additions:
 
 **TESTED on 6634B, test on 66332A TODO**
 
+Work in progress regarding the storage of VLIM in the presets.
+
 ## Stock firmware
 
 There are 2 main stock firmwares:

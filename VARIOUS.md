@@ -21,5 +21,9 @@ The cause is not in the firmware: CC reporting lags by at most about 20 ms, plus
 
 The cause is in the analog part (board A1): in CV mode, the CC error amplifier sits saturated at its rail, because the current is below the limit. When the load exceeds the limit, the only thing driving it out of saturation is the small error `Imon_H − CC_Prog`, acting on the loop's compensation capacitor. The recovery time is then roughly proportional to C·ΔV divided by the overcurrent. A small overcurrent gives a very slow recovery. This can be measured on A1: probe the CC amplifier output and the voltage across D325 (the CC gating diode) during the step.
 
+# is there foom for more data to be stored in the NVRAM?
+
+Yes, some A2 board images show that the EEPROM is a 93C86 (16 kbit). The pysical size and the program's needs will also allow a 93C76 (8 kbit). In the stock ROM, if the chip is a 93C76, the 66332A will have 500 bytes unused, and the 663xB 496 bytes unused. And each 1024 bytes more if it were a 93C86. 
+
 
 
