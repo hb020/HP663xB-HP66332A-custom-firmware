@@ -1,8 +1,35 @@
-# SCPI command traces: HP 66332A, firmware A.01.03
+# SCPI command details
+
+## Hidden SCPI commands: commands present in the ROMs but not listed in the programming guide.
+
+The largest omission is the entire **`DIAGnostic` subsystem**: both stock ROMs contain 15 diagnostic command headers that are absent from the `Programming Guide, Tables 4‑1 and 4‑2`. The most useful read-only ones are `DIAG:TEMP:AMB?` and `DIAG:TEMP:TUNN?` for ambient and tunnel temperature, and `DIAG:FAN:SPE:AUTO?` for automatic fan speed.
+
+### In both stock ROMs: 66332A A.01.03 and 663xB A.01.04
+
+`[?]` means the firmware has **both** a command and a query handler; a plain `?` means **query only**. These are headers, not complete examples with arguments.
+
+| Function | Unlisted SCPI headers |
+|---|---|
+| Temperature | `DIAG:TEMP:AMB?`, `DIAG:TEMP:TUNN?` |
+| Fan | `DIAG:FAN:MODE[?]`, `DIAG:FAN:SPE:MAN[?]`, `DIAG:FAN:SPE:AUTO?` |
+| EEPROM | `DIAG:EEPR[?]`, `DIAG:EEIN` (long form `DIAG:EEINIT`) |
+| Other service diagnostics | `DIAG:ADDR`, `DIAG:NOP[?]`, `DIAG:PEEK?`, `DIAG:POKE`, `DIAG:RES`, `DIAG:RW[?]`, `DIAG:SCR[?]`, `DIAG:WAIT` |
+| Remote interface selection | `SYST:INT:HPIB`, `SYST:INT:SER` |
+| Output capacitance | `OUTP:TYPE:CAP[?]` — present in both parsers, but **not enabled** by the stock 66332A or 6631B–6634B model defaults. |
+| Overvoltage protection state | `VOLT:PROT:STAT[?]` — distinct from the **documented** `VOLT:PROT?`, which reads the *threshold*. The state command is enabled by the stock 66332A profile, but not by the 6631B–6634B defaults. |
+
+The diagnostic forms are in the `66332A command descriptors` and `663xB command descriptors`. **For EEPROM backup, use the query, not initialization:** `DIAG:EEPR? 0,1,HEX` reads one logical word. `DIAG:EEINIT` can overwrite saved configuration; it is not a readback command. See the `calibration export notes`.
+
+### 663xB A.01.04 only
+
+- **`INST:STAT[?]`** is a usable alias for `OUTP:STAT[?]`: same setter and getter, not a second output channel.
+- **`MEAS:ARR:DC?` and `FETC:ARR:DC?`** are in the parser, but their shared handler rejects them with every stock B-family model profile. They do **not** unlock array measurements. See the `stock-ROM comparison`.
+
+Two distinctions: both ROMs also contain a private **`*_TRG`** `dispatch entry`, but I did not verify it as a user-sendable command. And **`OUTP:REL:POL AUTO`** is a `custom-firmware extension` to a documented header, not a hidden stock command. The comparison above is from the ROMs and guide, not a live instrument test.
+
+## Details about `*OPT?` handling (from 01.03)
 
 > **Generated files.** Links into `66332A/analysis/` (`firmware.asm`, `diagnostics.tsv`) point to files that are not distributed. They exist only after you regenerate them: see [66332A/analysis/README.md](66332A/analysis/README.md#reproducing-on-a-mac).
-
-## *OPT? handling
 
 **The SCPI query handler is at DSP word [`0x00076C`](66332A/analysis/firmware.asm#L1999) (ROM byte offset `0x001DB0`). It returns the decimal text of the option number already in RAM word `0x8803FA`.** It does not probe an option board, read pins, test feature bits, or validate the number against a list at query time. The HP66332A profile in this ROM defaults to `0`, so that profile produces the one-character payload `0` unless the instrument's saved configuration supplies a different value. The program ROM is not a dump of that configuration.
 
