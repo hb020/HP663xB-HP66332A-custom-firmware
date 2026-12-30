@@ -5,7 +5,7 @@ Two service paths can write logical NVRAM word **22 decimal (`0x16`)**, the valu
 - **`DIAG:EEPR`** can write that word directly in calibration mode. The firmware updates the RAM copy, writes the EEPROM word, and recomputes the RDO checksum at word `0x14`. See the `66332A write path` and `663xB write path`.
 - **`EEINIT` and `ROMUPD`** load the selected model’s RDO defaults and write the whole NVRAM image back, including word 22. They are not targeted option setters and can overwrite other settings. See the `service-path trace`.
 
-`*OPT?` itself only reads the RAM copy; there is `no *OPT setter`. On the normal startup path, an RDO checksum failure can replace the option **in RAM** with the profile default, but that fallback does not write word 22 back to EEPROM. This is from static ROM tracing, not a hardware write test.
+`*OPT?` itself only reads the RAM copy; there is no `*OPT` setter. On the normal startup path, an RDO checksum failure can replace the option **in RAM** with the profile default, but that fallback does not write word 22 back to EEPROM. This is from static ROM tracing, not a hardware write test.
 
 # What influences the `QA` info from the hidden menu (0+9)
 
