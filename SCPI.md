@@ -2,30 +2,46 @@
 
 ## Hidden SCPI commands: commands present in the ROMs but not listed in the programming guide.
 
-The largest omission is the entire **`DIAGnostic` subsystem**: both stock ROMs contain 15 diagnostic command headers that are absent from the `Programming Guide, Tables 4‑1 and 4‑2`. The most useful read-only ones are `DIAG:TEMP:AMB?` and `DIAG:TEMP:TUNN?` for ambient and tunnel temperature, and `DIAG:FAN:SPE:AUTO?` for automatic fan speed.
+The stock ROMs were compared with the [Programming Guide, Tables 4-1 and 4-2](<docs/663x Programming Guide_9018-01225.pdf#page=41>).
 
-### In both stock ROMs: 66332A A.01.03 and 663xB A.01.04
+`[?]` means the command also has a query form; `?` alone means query only. Queries take no parameters unless shown. `<state>` is `ON` or `OFF` (`1` or `0`); brackets mark optional parameters.
 
-`[?]` means the firmware has **both** a command and a query handler; a plain `?` means **query only**. These are headers, not complete examples with arguments.
+**Both stock ROMs: 66332A A.01.03 and 663xB A.01.04**
 
-| Function | Unlisted SCPI headers |
-|---|---|
-| Temperature | `DIAG:TEMP:AMB?`, `DIAG:TEMP:TUNN?` |
-| Fan | `DIAG:FAN:MODE[?]`, `DIAG:FAN:SPE:MAN[?]`, `DIAG:FAN:SPE:AUTO?` |
-| EEPROM | `DIAG:EEPR[?]`, `DIAG:EEIN` (long form `DIAG:EEINIT`) |
-| Other service diagnostics | `DIAG:ADDR`, `DIAG:NOP[?]`, `DIAG:PEEK?`, `DIAG:POKE`, `DIAG:RES`, `DIAG:RW[?]`, `DIAG:SCR[?]`, `DIAG:WAIT` |
-| Remote interface selection | `SYST:INT:HPIB`, `SYST:INT:SER` |
-| Output capacitance | `OUTP:TYPE:CAP[?]` — present in both parsers, but **not enabled** by the stock 66332A or 6631B–6634B model defaults. |
-| Overvoltage protection state | `VOLT:PROT:STAT[?]` — distinct from the **documented** `VOLT:PROT?`, which reads the *threshold*. The state command is enabled by the stock 66332A profile, but not by the 6631B–6634B defaults. |
+| Command | Parameters | What it does |
+|---|---|---|
+| `DIAG:TEMP:AMB?` | None | Reads the ambient temperature inside the instrument, in °C. |
+| `DIAG:TEMP:TUNN?` | None | Reads the cooling tunnel temperature, in °C. |
+| `DIAG:FAN:MODE[?]` | `AUTO` or `MAN` | Selects temperature-controlled or manual fan speed. Power-on default: `AUTO`. |
+| `DIAG:FAN:SPE:AUTO?` | None | Reads the speed requested by automatic cooling, as a percentage (not RPM). |
+| `DIAG:FAN:SPE:MAN[?]` | `<percent>` (0 to 100) | Sets or reads the manual speed setting. It controls the fan only in `MAN` mode. |
+| `DIAG:ADDR` | `<GPIB address>` (integer 0 to 30) | Changes and saves the instrument's GPIB address. |
+| `SYST:INT:HPIB` / `SYST:INT:SER` | None | Switches the remote interface to GPIB or RS-232, respectively. Switching away from the current interface can end the connection. |
+| `DIAG:NOP[?]` | None | Does nothing; the query returns `0`. Useful for checking communication. |
+| `DIAG:RW[?]` | Set: `<number>`; query: optional `MIN` or `MAX` | Stores a temporary test number and reads it back. The query returns the stored value even with `MIN` or `MAX`; it does not report a limit. |
+| `DIAG:WAIT` | `<seconds>` (fractional values allowed) | Pauses command processing for the requested time. |
+| `DIAG:RES` | None | Restarts the instrument, interrupting operation. |
+| `DIAG:EEPR?` | `<word>,1[,<format>]` | Reads one EEPROM word in calibration mode. Word numbers: 0 to 130 on the 66332A, 0 to 131 on the 663xB. Format: `INT` (default), `FLO` or `HEX`. For [backup](CALIBRATION_EXPORT.md#read-the-cal-block), `DIAG:EEPR? 0,1,HEX` reads the first word. |
+| `DIAG:EEPR` | `<word>,1,<value>[,<format>]` | Writes one EEPROM word in calibration mode. Same word numbers and formats as the query. **Can overwrite calibration or saved settings.** |
+| `DIAG:EEIN` (`DIAG:EEINIT`) | `<model>` (HP model name, e.g. `HP66332A` or `HP6632B`, matching the instrument) | Reinitializes EEPROM for that model and restarts. Requires calibration mode. **Erases saved settings and requires recalibration.** |
+| `DIAG:PEEK?` | Memory word address | Service diagnostic: reads one memory word and returns it in hexadecimal. |
+| `DIAG:POKE` | Memory word address and new word value | Service diagnostic: writes directly to instrument memory. An incorrect write can disrupt operation. |
+| `DIAG:SCR[?]` | `<state>` | Service control for the overvoltage crowbar. The query reports the programmed overvoltage-protection state, **not** whether the crowbar has fired. |
+| `OUTP:TYPE:CAP[?]` | `HIGH` or `LOW` | Selects output capacitance. Unavailable with the standard 66332A and 6631B-6634B configurations. |
+| `VOLT:PROT:STAT[?]` | `<state>` | Sets or reads whether overvoltage protection is enabled; `VOLT:PROT?` reads the threshold instead. Available on the stock 66332A, not the standard 6631B-6634B. |
 
-The diagnostic forms are in the `66332A command descriptors` and `663xB command descriptors`. **For EEPROM backup, use the query, not initialization:** `DIAG:EEPR? 0,1,HEX` reads one logical word. `DIAG:EEINIT` can overwrite saved configuration; it is not a readback command. See the `calibration export notes`.
+**[663xB A.01.04 only](STOCK_ROM_DIFFERENCES.md#command-and-measurement-differences):**
 
-### 663xB A.01.04 only
+| Command | Parameters | What it does |
+|---|---|---|
+| `INST:STAT[?]` | `<state>[,NORelay]` | Same as `OUTP:STAT`: switches the output on or off. With Option 760, `NORelay` leaves the relay unchanged. The query returns the output state. |
+| `MEAS:ARR:DC?` / `FETC:ARR:DC?` | None | Request new or previously acquired DC samples, respectively. No stock B-family model supports either query. |
 
-- **`INST:STAT[?]`** is a usable alias for `OUTP:STAT[?]`: same setter and getter, not a second output channel.
-- **`MEAS:ARR:DC?` and `FETC:ARR:DC?`** are in the parser, but their shared handler rejects them with every stock B-family model profile. They do **not** unlock array measurements. See the `stock-ROM comparison`.
+`*_TRG` is a private, parameterless trigger entry, not a confirmed user command; use `*TRG` for a bus trigger.
 
-Two distinctions: both ROMs also contain a private **`*_TRG`** `dispatch entry`, but I did not verify it as a user-sendable command. And **`OUTP:REL:POL AUTO`** is a `custom-firmware extension` to a documented header, not a hidden stock command. The comparison above is from the ROMs and guide, not a live instrument test.
+**Custom additions**
+
+ `OUTP:REL:POL AUTO` is a [custom-firmware addition](README.md#what-does-this-new-firmware-bring), not a hidden stock command.
 
 ## Details about `*OPT?` handling (from 01.03)
 
