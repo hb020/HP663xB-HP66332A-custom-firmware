@@ -59,28 +59,34 @@ There are 2 main stock firmwares:
 These firmwares are also used on other PSUs from the same era:
 
 * A.01.03:
-  * HP66312A
-  * HP66332A
-  * HP6611C
-  * HP66312J8
-  * HP66308A
-  * HP66311A
-  * HP66311B
-  * HP66312J9
-  * HP66311J1
+  * 100W
+    * HP66332A 
+  * 40-50W
+    * HP6611C
+    * HP66311A
+    * HP66311B
+    * HP66311J1
+    * HP66312A
+    * HP66312J8
+    * HP66312J9
+  * unknown
+    * HP66308A
 * A.01.04:
-  * HP6611C
-  * HP6612C
-  * HP6613C
-  * HP6614C
-  * HP6631B
-  * HP6632B
-  * HP6633B
-  * HP6634B
+  * 100W
+    * HP6631B
+    * HP6632B
+    * HP6633B
+    * HP6634B
+  * 40-50W
+    * HP6611C
+    * HP6612C
+    * HP6613C
+    * HP6614C
+
 
 Not all support the same options, wattage or sink capabilities. It is possible to transform a 6632B into a 66332A, see [here](https://nicolas.tv/blog/6632b-to-66332a-mod).
 
-The new ROM is only tested on the 100W versions that have symmetrical sink and source capabilities: the 66332A and the 663xB.
+The new ROM is only tested on the 100W versions: the 66332A and the 663xB. These all have symmetrical sink and source capabilities.
 
 ## What does this new firmware bring
 
