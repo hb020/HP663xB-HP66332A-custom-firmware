@@ -15,7 +15,7 @@ It therefore likely means that it is a QA tag for the ROM. The string is unchang
 
 # Why is the switch from CV to CC so slow?
 
-The switch from CV to CC can take multiple seconds, and may allow significant overcurremt. When an overcurrent is more pronounced, the switch to CC is faster than when the overcurrent is small. 
+The switch from CV to CC can take multiple seconds, and may allow significant overcurrent. When an overcurrent is more pronounced, the switch to CC is faster than when the overcurrent is small. 
 
 The cause is not in the firmware: CC reporting lags by at most about 20 ms, plus the protection delay defined by `OUTP:PROT:DEL`.
 
