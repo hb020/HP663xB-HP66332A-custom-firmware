@@ -1,12 +1,14 @@
+"""Export stock NVRAM and optional VLIM preset records from HP 663xx supplies."""
+
 import argparse
 import math
 import re
 import struct
+import sys
 
 import pyvisa
 
-# Ths program is used to extract and interpret NVRAM contents from HP/Agilent/Keysight 663xx power supplies.
-# The stock 01.03/01.04 and same-family extended 02.03/02.04 ROMs share the word layout.
+# Stock 01.03/01.04 and same-family extended 02.03/02.04 ROMs share the first five sections.
 # Other models in the related series that use these exact firmware revisions may also work, but this has not 
 # been verified.
 
@@ -19,11 +21,11 @@ GATEWAY_ADDRESS = "192.168.7.207"
 
 # NVRAM word address map, traced from the supplied 66332A A.01.03
 # and 663xB A.01.04 firmware. These are DIAG:EEPR? word addresses,
-# not physical byte offsets. The 66332A has 131 words (0x00-0x82); the
-# 663xB has 132 (0x00-0x83). Physical EEPROM capacity is not established.
+# not physical byte offsets. The stock 66332A image has 131 words (0x00-0x82);
+# the 663xB has 132 (0x00-0x83). VLIM storage targets a 93C76 (0x00-0xFF).
 # Some values are TMS320 floating-point numbers, not IEEE floats.
-# "unsure" means the exact meaning is not established; no word was proven
-# unused. Some fields or features may not be active on every model.
+# "unsure" means the exact meaning is not established; no stock word was
+# proven unused. Some fields or features may not be active on every model.
 # Evidence: the two families' analysis/firmware.asm and firmware.pseudo.c;
 # section validators A:0x2BF0/B:0x2C17 and state saves A:0x6191/B:0x61FE.
 #
@@ -198,6 +200,17 @@ GATEWAY_ADDRESS = "192.168.7.207"
 # 0x80   | 0x81  | State 3: current acquisition trigger hysteresis
 # 0x81   | 0x82  | State 3: current acquisition trigger level
 # 0x82   | 0x83  | State 3: packed state flags, detailed below
+#
+# VLIM-capable A.02 builds only, both families (omit the gap after STATE):
+# 0xC0, 0xD0, 0xE0, 0xF0: extension records for slots 0..3 respectively.
+# Offset | Meaning
+# 0      | Checksum over offsets 1..15
+# 1      | VL magic and version (0x564C0001)
+# 2      | Binding: sum of the slot's 16 stock words modulo 2^32
+# 3      | ACTIVE (bit 0: LO, bit 1: HI)
+# 4      | LIM_MODE (sv_pref: 0 manual, 1 AUTO)
+# 5, 6   | USER_LO, USER_HI (TI floats)
+# 7..15  | Reserved (written as zero)
 #
 # Packed state flags, in the RST and STATE records:
 # Bits  | Meaning
@@ -380,6 +393,18 @@ NVRAM_WORD_TYPES = {
     ),
 }
 
+VLIM_MAGIC = 0x564C0001
+VLIM_ADDRESSES = range(0xC0, 0x100)
+VLIM_FIELDS = (
+    ("checksum", "checksum"),
+    ("magic/version", "magic and format version"),
+    ("binding", "sum of stock preset words"),
+    ("bit field", "ACTIVE"),
+    ("relay mode", "LIM_MODE"),
+    ("TI float", "USER_LO (V)"),
+    ("TI float", "USER_HI (V)"),
+) + (("reserved", "reserved"),) * 9
+
 # Field offsets follow the firmware; SRE/ESE names use programming guide tables 4-6 and 4-7.
 STATE_FLAG_FIELDS = (
     ("Output enabled", 0, 1),
@@ -468,7 +493,8 @@ RDO_PACKED_FIELDS: dict[int, tuple[tuple[str, int, int], ...]] = {
 }
 
 
-def get_nvram_descriptions(device_family: str) -> dict[int, str]:
+def get_nvram_descriptions(device_family: str, include_vlim: bool = False) -> dict[int, str]:
+    """Map logical addresses to stock and optionally VLIM fields for this family."""
     descriptions: dict[int, str] = dict(enumerate(CAL_DESCRIPTIONS))
     descriptions.update(
         (0x14 + address, meaning)
@@ -505,7 +531,39 @@ def get_nvram_descriptions(device_family: str) -> dict[int, str]:
             (record_start + address, f"State {slot}: {meaning}")
             for address, meaning in enumerate(RST_STATE_FIELDS)
         )
+        if include_vlim:
+            base = VLIM_ADDRESSES.start + slot * len(VLIM_FIELDS)
+            descriptions.update(
+                (base + offset, f"VLIM slot {slot}: {meaning}")
+                for offset, (_, meaning) in enumerate(VLIM_FIELDS)
+            )
     return descriptions
+
+
+def _vlim_issue(record: list[int], preset: list[int]) -> str:
+    """Return the reason a VLIM record cannot be recalled, or an empty string."""
+    if all(word == 0xFFFFFFFF for word in record):
+        return "blank"
+    if record[0] != (~sum(record[1:]) & 0xFFFFFFFF):
+        return "checksum mismatch"
+    if record[1] != VLIM_MAGIC:
+        return "unknown magic/version"
+    if record[2] != (sum(preset) & 0xFFFFFFFF):
+        return "stock preset binding mismatch"
+    if record[3] > 3 or record[4] > 1:
+        return "invalid active bits or relay mode"
+    return ""
+
+
+def _nvram_word_type(device_family: str, address: int, extended: bool) -> str:
+    if device_family not in NVRAM_WORD_TYPES:
+        raise ValueError(f"Unknown device family: {device_family!r}")
+    types = NVRAM_WORD_TYPES[device_family]
+    if 0 <= address < len(types):
+        return types[address]
+    if extended and address in VLIM_ADDRESSES:
+        return VLIM_FIELDS[(address - VLIM_ADDRESSES.start) % len(VLIM_FIELDS)][0]
+    raise ValueError(f"Invalid NVRAM address for {device_family}: {address}")
 
 
 def _nvram_bit_fields(device_family: str, address: int, word: int, extended: bool = False) -> str:
@@ -537,6 +595,8 @@ def _nvram_bit_fields(device_family: str, address: int, word: int, extended: boo
         fields = CONFIG_CONTROL_FIELDS
     elif address - shift in (0x3B, 0x52, 0x62, 0x72, 0x82):
         fields = STATE_FLAG_FIELDS + ((RELAY_AUTO_FIELD,) if extended else ())
+    elif extended and address in VLIM_ADDRESSES:
+        return f"bit 0: LO active = {word & 1}<br/>bit 1: HI active = {(word >> 1) & 1}"
     else:
         raise ValueError(f"No bit field layout for {device_family} address {address}")
 
@@ -557,15 +617,11 @@ def _nvram_bit_fields(device_family: str, address: int, word: int, extended: boo
 
 
 def nvram_value(device_family: str, address: int, word: int, extended: bool = False) -> str:
-    if device_family not in NVRAM_WORD_TYPES:
-        raise ValueError(f"Unknown device family: {device_family!r}")
-    types = NVRAM_WORD_TYPES[device_family]
-    if not 0 <= address < len(types):
-        raise ValueError(f"Invalid NVRAM address for {device_family}: {address}")
+    """Decode one logical word for the selected ROM; reject invalid addresses or words."""
+    word_type = _nvram_word_type(device_family, address, extended)
     if not 0 <= word <= 0xFFFFFFFF:
         raise ValueError(f"Invalid NVRAM word: {word}")
 
-    word_type = types[address]
     if word_type == "TI float":
         exponent = word >> 24
         if exponent == 0x80:
@@ -589,7 +645,11 @@ def nvram_value(device_family: str, address: int, word: int, extended: bool = Fa
         return f"non-printable or invalid ASCII code 0x{word:08X}"
     if word_type == "bit field":
         return _nvram_bit_fields(device_family, address, word, extended)
-    if word_type in ("checksum", "unsure"):
+    if word_type == "relay mode":
+        return {0: "manual", 1: "AUTO"}.get(word, f"unknown mode 0x{word:08X}")
+    if word_type == "magic/version" and word == VLIM_MAGIC:
+        return "VL version 1"
+    if word_type in ("checksum", "unsure", "magic/version", "binding", "reserved"):
         return f"0x{word:08X}"
     raise ValueError(f"Unknown NVRAM word type: {word_type!r}")
 
@@ -602,6 +662,8 @@ if __name__ == "__main__":
     parser.add_argument("calibration_passcode", type=int, help="numeric calibration passcode. Default: 0", nargs="?", default=0)
     parser.add_argument("-g", "--gateway-address", type=str, help=f"IP address of the VXI-11.2 GPIB gateway. Default: {GATEWAY_ADDRESS}", default=GATEWAY_ADDRESS)
     parser.add_argument("--bin", action="store_true", help="output the NVRAM data in binary format. Default: False")
+    parser.add_argument("--vlim", action="store_true",
+                        help="append 64 VLIM words; only for A.02.03/04 builds with preset limit storage")
     args = parser.parse_args()
 
     rm = pyvisa.ResourceManager()
@@ -629,6 +691,8 @@ if __name__ == "__main__":
         )
     is_66332a_layout = version_match.group(1) == "03"
     extended = is_extended_firmware(firmware_revision)
+    if args.vlim and not extended:
+        raise RuntimeError("--vlim requires A.02.03 or A.02.04 with VLIM storage support")
 
     print(f"Device model: {device_model}")
     print(f"Firmware revision: {firmware_revision}")
@@ -645,14 +709,19 @@ if __name__ == "__main__":
 
     if is_66332a_layout:
         device_family = "66332A"
-        num_words = 131
+        stock_count = 131
     else:
         device_family = "663xB"
-        num_words = 132
+        stock_count = 132
 
-    nvram_descriptions = get_nvram_descriptions(device_family)
+    # Older A.02 images share the same IDN but reject reads above the stock range.
+    nvram_descriptions = get_nvram_descriptions(device_family, args.vlim)
     nvram_types = NVRAM_WORD_TYPES[device_family]
-    if len(nvram_descriptions) != num_words or len(nvram_types) != num_words:
+    addresses = list(range(stock_count))
+    if args.vlim:
+        addresses.extend(VLIM_ADDRESSES)
+    num_words = len(addresses)
+    if set(nvram_descriptions) != set(addresses) or len(nvram_types) != stock_count:
         raise RuntimeError(f"Incomplete NVRAM map for {device_family}")
 
     enable_attempted = False
@@ -663,7 +732,7 @@ if __name__ == "__main__":
         if int(psu.query("CAL:STAT?")) != 1:  # type: ignore
             raise RuntimeError("Instrument did not enable calibration mode")
 
-        for address in range(num_words):
+        for address in addresses:
             reply = psu.query(f"DIAG:EEPR? {address},1,HEX").strip()  # type: ignore
             match = re.fullmatch(r"#H([0-9a-f]{1,8})", reply, re.IGNORECASE)  # type: ignore
             if not match:
@@ -673,17 +742,30 @@ if __name__ == "__main__":
         if enable_attempted:
             psu.write("CAL:STAT OFF")  # type: ignore
 
-    # Check all the checksums in the NVRAM
+    # The STATE checksum ends at the last stock word, even in an extended dump.
     checksum_addresses = [
         address for address, word_type in enumerate(nvram_types)
         if word_type == "checksum"
-    ] + [len(words)]
+    ] + [stock_count]
     checksum_errors: list[str] = []
     for start, end in zip(checksum_addresses, checksum_addresses[1:]):
         if words[start] != (~sum(words[start + 1:end]) & 0xFFFFFFFF):
             checksum_errors.append(f"{nvram_descriptions[start]} mismatch")
     if checksum_errors:
         raise ValueError(f"{'; '.join(checksum_errors)}; no output file created")
+
+    invalid_vlim: set[int] = set()
+    if args.vlim:
+        for slot in range(4):
+            start = stock_count + slot * len(VLIM_FIELDS)
+            preset = 0x43 + int(device_family == "663xB") + slot * len(RST_STATE_FIELDS)
+            issue = _vlim_issue(words[start:start + len(VLIM_FIELDS)],
+                                words[preset:preset + len(RST_STATE_FIELDS)])
+            base = addresses[start]
+            if issue:
+                print(f"Warning: VLIM slot {slot}: {issue}", file=sys.stderr)
+                invalid_vlim.update(range(base, base + len(VLIM_FIELDS)))
+            nvram_descriptions[base] += f" ({issue or 'valid'})"
 
     # Now save/print the NVRAM contents
     if not args.bin:
@@ -692,12 +774,11 @@ if __name__ == "__main__":
         with open(fname, "w") as backup:
             backup.write("| Address | Value (Hex) | Value (Dec) | Type | Value | Description |\n")
             backup.write("|---------|-------------|-------------|------|-------|-------------|\n")
-            address = 0
-            for word in words:
+            for address, word in zip(addresses, words):
                 description = nvram_descriptions[address]
-                value = nvram_value(device_family, address, word, extended)
-                backup.write(f"| {address:03d} | {word:08X} | {word} | {nvram_types[address]} | {value} | {description} |\n")
-                address += 1
+                word_type = _nvram_word_type(device_family, address, extended)
+                value = "invalid" if address in invalid_vlim else nvram_value(device_family, address, word, extended)
+                backup.write(f"| {address:03d} | {word:08X} | {word} | {word_type} | {value} | {description} |\n")
             backup.write("\n")
 
     else:

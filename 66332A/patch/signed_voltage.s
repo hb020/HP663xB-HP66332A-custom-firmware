@@ -102,27 +102,30 @@
         .set    PEND_REV,       7        ; VTRIG_PEND: pending, signed, REV
         .set    VTAB_N,         3        ; entries in vtab
 
+        .set    SLOT_BASE,      0x43
+        .set    NV_MIRROR,      0x1ae7
+        .set    EE_READ,        0x2aef
+        .set    EE_WRITE,       0x2b10
+        .set    EE_LOCK,        0x9b0f
+        .set    EE_UNLOCK,      0x9b45
+        .set    SAVE_WRITE,     0x61a1
+        .set    SAVE_UNLOCK,    0x61b2
+        .set    DIAG_ENABLED,   0x644
+        .set    ERROR_TEXT,     0x6fa0
+        .set    VOLT_ALC,       0x1d7a
+        .set    VOLT_LEV,       0x1dc1
+        .set    VOLT_PROT,      0x1d51
+        .set    VOLT_RESULT,    0x1da7
+        .set    VOLT_UNITS,     0x14a6
+        .set    FLOAT_PARSE,    0x7997
+
         .text
 sv_start:
 
 ; -----------------------------------------------------------------------------
 ; int sv_volt_set(Param *p)                  SCPI  VOLTage[:LEVel][:IMMediate]
 ; -----------------------------------------------------------------------------
-sv_volt_set:
-        call    sv_auto
-        cmpi    0,r0
-        bne     vs_present
-        br      ORIG_VOLT_SET           ; option absent: original, same stack
-vs_present:
-        push    ar3
-        ldi     sp,ar3
-        ldi     *-ar3(2),ar2
-        call    sv_pval                 ; R0 = signed value (MIN/MAX = -/+Vmax)
-        pushf   r0
-        call    sv_apply
-        subi    1,sp
-        pop     ar3
-        rets
+        .include "vlim_scpi.inc"
 
 ; -----------------------------------------------------------------------------
 ; int sv_volt_q(Param *p, float *out)        SCPI  VOLTage?  [MIN|MAX]
@@ -580,10 +583,7 @@ sr_copy:
         ldf     *+ar4(1),r1
         negf    r1,r1
         stf     r1,*+ar4(1)
-sr_done:
-        call    IRQ_LEAVE
-        subi    1,sp
-        br      0x61a1                  ; stock NVRAM write and checksum
+        .include "vlim_store.inc"
 
 ; Recall already aborted the trigger before copying the record. A marked
 ; record recalled in manual mode or without the option must query unsigned.
@@ -601,6 +601,7 @@ sv_recall_idle:
         call    IRQ_LEAVE
         subi    1,sp
 ri_done:
+        call    vl_load
         ldi     @ACTIVE,r1
         beq     ri_resume
         call    vl_recall
@@ -629,4 +630,5 @@ vtab:
         .word   0x0375b22d, 0x038a4dd3  ;  15.356 / -15.356  66311
         .word   0x0323ced9, 0x03dc3127  ;  10.238 / -10.238  6611
         .include "panel_menu.inc"
+        .include "vlim_tables.inc"
 sv_end:

@@ -39,9 +39,45 @@ The stock ROMs were compared with the [Programming Guide, Tables 4-1 and 4-2](<d
 
 `*_TRG` is a private, parameterless trigger entry, not a confirmed user command; use `*TRG` for a bus trigger.
 
-**Custom additions**
+## Custom addition: Auto polarity mode
 
  `OUTP:REL:POL AUTO` is a [custom-firmware addition](README.md#what-does-this-new-firmware-bring), not a hidden stock command.
+
+ ## Custom addition: Voltage limits
+
+The VLIM builds of A.02.03 and A.02.04 share the front-panel window with SCPI.
+
+| Command | Effect |
+|---|---|
+| `VOLTage:LIMit:LOW <voltage>` / `VOLTage:LIMit:HIGH <voltage>` | Set one bound in volts. Like the panel, clamp the entry to the model range and the opposite bound. Setting a bound to its model endpoint clears it. Neither edit changes the programmed voltage or polarity. |
+| `VOLTage:LIMit:LOW?` / `VOLTage:LIMit:HIGH?` | Return the effective numeric bound. Defaults are `0` and `Vmax`, or `-Vmax` and `Vmax` in AUTO with Option 760. |
+
+For example, with the output disabled, an empty error queue and no limits set:
+
+```text
+VOLT 3
+VOLT:LIM:LOW 2
+VOLT:LIM:HIGH 5
+VOLT 6
+SYST:ERR?
+VOLT?
+```
+
+The error is `-221, Settings conflict`; the setpoint is still 3 V. Immediate
+`VOLTage[:LEVel][:IMMediate][:AMPLitude]` accepts either endpoint. The model
+range check runs first (`-222, Data out of range`), including the stock tolerance.
+`MIN` and `MAX` still request model endpoints, so they can conflict with an active
+limit. `VOLT? MIN` and `VOLT? MAX` still report the model range, not the window.
+In AUTO with the option the comparison is signed; otherwise it uses the unsigned
+programmed voltage, even in manual REV.
+
+Only the immediate setter rejects conflicts. It does not post output events,
+change polarity or alter a staged trigger. `VOLT:TRIG`, trigger application,
+COMP and explicit polarity commands are not limited. `*SAV` and `*RCL` use the
+[preset records](CALIBRATION_EXPORT.md#optional-vlim-preset-storage); recall
+keeps the recalled voltage and clears incompatible limits. `*RST` clears both
+limits along with the other reset effects. This is not output protection.
+
 
 ## Details about `*OPT?` handling (from 01.03)
 

@@ -41,7 +41,7 @@ BUNDLED = os.path.join(ROOT, 'tools', 'tic4x-coff-binutils-2.43.1', 'bin', 'tic4
 ORIG_SHA256 = '187d6ec1519be3da28678c3fdec4fd9eba6dbb97b11d05023873309e495fc82f'
 NWORDS = 0x10000
 BASE = 0xD400
-CAVE_END = 0x10000           # 0xD3F1..0xFFFF is erased (0xFFFFFFFF) in A.01.03
+CAVE_END = 0x8A39 + 3 * 0x2400  # reserve a native negative-event triple for -221
 ERASED = 0xFFFFFFFF
 CINIT = 0xB877               # first .cinit record
 MODEL_TABLE = 0x8803AE       # 9 entries of 6 words; word 4 -> rating record
@@ -52,6 +52,13 @@ RATING_VMAX = 5              # rating record word 5 = Vmax (copied to @0x3FD)
 CALL = 0x62000000            # CALL addr24
 BR = 0x60000000
 HOOKS = [
+    (0x1DCD, 0x2508, 'vl_volt_group', None, 'VOLT group including LIMit'),
+    (0x61B1, 0x08600004, None, 0x78800000, 'return to vl_store before EEPROM unlock'),
+    (0x26DC, CALL | 0x265E, 'vl_diag_read', CALL, 'DIAG:EEPR? read-only range'),
+    (0x6FC0, CALL | 0x6FA0, 'vl_error_text', CALL, 'SYST:ERR? settings conflict'),
+    (CAVE_END, ERASED, None, 3, 'execution error event'),
+    (CAVE_END + 1, ERASED, None, (-221) & 0xFFFFFFFF, 'Settings conflict'),
+    (CAVE_END + 2, ERASED, None, 0, 'event detail'),
     (0x3400, 0x332D, 'vl_menu', None, 'Protect menu list'),
     (0xC191, 0x8832FF, None, 0x8832F7, 'reserve eight words above the heap'),
     (0x0813, 0x08200421, 'vl_reset', CALL, 'common reset'),
@@ -139,7 +146,8 @@ def sha256(data):
 def source_digest():
     return sha256(b'\0'.join(p.read_bytes() for p in
                              (Path(SRC), SHARED / 'panel_limits.inc', SHARED / 'relay_mode.inc',
-                              SHARED / 'panel_menu.inc')))
+                              SHARED / 'panel_menu.inc', SHARED / 'vlim_scpi.inc',
+                              SHARED / 'vlim_store.inc', SHARED / 'vlim_tables.inc')))
 
 
 def cinit_map(words):
@@ -237,7 +245,7 @@ def main():
         die('blob/symbol mismatch: start %#x end %#x len %d' % (syms['sv_start'], syms['sv_end'], len(code)))
     if BASE + len(code) > CAVE_END:
         die('code does not fit the cave')
-    if any(w != ERASED for w in words[0xD3F1:CAVE_END]):
+    if any(w != ERASED for w in words[0xD3F1:]):
         die('cave 0xD3F1..0xFFFF is not erased in the input image')
 
     # Vmax table: {+Vmax, -Vmax} pairs must be exact negations and cover every model.
@@ -286,7 +294,7 @@ def main():
         addr, old_s, new_s, addr, addr + len(old_s) - 1))
 
     changed = [i for i in range(NWORDS) if new[i] != words[i]]
-    expected = set(range(BASE, BASE + len(code))) | {h[0] for h in HOOKS} | \
+    expected = {BASE + i for i, word in enumerate(code) if word != ERASED} | {h[0] for h in HOOKS} | \
         {addr + i for i, (o, n) in enumerate(zip(old_s, new_s)) if o != n}
     if set(changed) != expected:
         die('unexpected changed words: %s' % sorted(set(changed) ^ expected))

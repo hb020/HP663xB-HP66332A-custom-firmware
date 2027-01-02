@@ -8,9 +8,9 @@ These files are the output of the verification run documented in [OUTPUT_HANDLIN
 
 | File | Content |
 |---|---|
-| `verify_disasm_A0203.txt` | Ghidra's listing of the patch (`0xD400..0xD6E3`), including the Vmax table and Protect menu data, the per-routine stack and register check, splice and heap checks, and the version strings. |
-| `emulate_A0203.txt` | 405 passing checks, including the OUTP:REL:POL NORM/REV/AUTO mode, the VOLT editor, knob, reset/recall and annunciator with and without Option 760. |
+| `verify_disasm_A0203.txt` | Ghidra's listing of the patch (`0xD400..0xD825`), including the SCPI and panel tables, per-routine stack and register checks, splices, heap and version strings. |
+| `emulate_A0203.txt` | 476 passing checks, including relay mode, the panel editor, SCPI limits and error queue, preset storage, RCL0 and diagnostic bounds. |
 
 Both files contain only output about the added patch code; they contain no stock ROM code or text.
 
-After changing `signed_voltage.s` or any shared `common/*.inc`, rerun the verifiers, review the differences against these files, and then replace them. See the [build instructions](../../../../OUTPUT_HANDLING.md#building).
+After changing `signed_voltage.s` or any shared `common/*.inc`, rerun the verifiers and review the differences. From the repository root, `python3 663xB/patch/verify/verify_a0204.py --a0203` regenerates these reports after all checks pass. See the [build instructions](../../../../OUTPUT_HANDLING.md#building).

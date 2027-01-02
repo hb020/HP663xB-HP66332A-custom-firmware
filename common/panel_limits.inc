@@ -1,6 +1,5 @@
-; Shared C32 code for the 66332A and 663xB front-panel voltage limits.
-; VLIM:LO and VLIM:HI constrain knob, arrow and keypad edits to VOLT, not
-; SCPI commands or output protection. A clamp briefly lights the Prot indicator.
+; Shared C32 code for the 66332A and 663xB voltage window.
+; Only a panel clamp lights Prot. SCPI uses the same bounds without display I/O.
 ; The model range is 0..Vmax unless Option 760 is fitted and AUTO is selected.
 ;
 ; The enclosing model source supplies the stock addresses. ACTIVE distinguishes
@@ -18,6 +17,10 @@
 ; R1=model minimum, R2/R3=effective limits, AR1=nonzero for AUTO with Option 760.
 vl_bounds:
         call    sv_auto
+        call    vl_mode_bounds
+        stf     r1,@ITEM_MIN
+        rets
+vl_mode_bounds:
         ldi     r0,ar1
         cmpi    0,r0
         beq     vl_unsigned
@@ -28,7 +31,6 @@ vl_bounds:
 vl_unsigned:
         ldf     @VMIN0,r1
 vl_model:
-        stf     r1,@ITEM_MIN
         ldf     r1,r2
         ldf     @VMAX,r3
         ldi     @ACTIVE,r0
@@ -188,19 +190,25 @@ vl_enter:
         stf     r0,@EDIT                ; stock Enter repaints from this buffer
 vl_dispatch:
         cmpi    0,ar2
-        bne     vl_save_bound
+        bne     vl_panel_bound
         pushf   r0
         call    sv_fp_program
         subi    1,sp
         pop     ar3
         rets
+vl_panel_bound:
+        ldf     @ITEM_MIN,r2
+        call    vl_save_bound
+        pop     ar3
+        rets
+; R0 = clamped bound, R2 = model minimum for LO, AR2 = 1 (LO) or 2 (HI).
 vl_save_bound:
         ldi     @ACTIVE,r1
         cmpi    1,ar2
         bne     vl_save_hi
         stf     r0,@USER_LO
         andn    1,r1
-        cmpf    @ITEM_MIN,r0
+        cmpf    r2,r0
         beq     vl_save_flags
         or      1,r1
         b       vl_save_flags
@@ -215,7 +223,6 @@ vl_save_flags:
         call    sv_pref
         sti     r0,@LIM_MODE
         ldi     0,r0
-        pop     ar3
         rets
 
 vl_recall:

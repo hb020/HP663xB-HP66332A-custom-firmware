@@ -3,18 +3,19 @@
 > **Generated files.** This document links to files that are not distributed. They exist only after you regenerate them: the Ghidra project (`../HP663xB.gpr`/`.rep`), the exports in this directory (`firmware.asm`, `firmware.pseudo.c`, `fallback.pcode`, `functions.tsv`, `strings.tsv`, `diagnostics.tsv`), [`../patch/build/`](../patch/build) and [`../patch/verify/results/`](../patch/verify/results). See [Rebuild and verify](#rebuild-and-verify) and [Inspect the stock firmware](#inspect-the-stock-firmware).
 
 [663xB-A.02.04.BIN](../663xB-A.02.04.BIN) is built offline from
-[663xB-A.01.04.BIN](../663xB-A.01.04.BIN), not from the 66332A image. It has
-been tested successfully on 663xB hardware. Both files are 262,144 bytes
+[663xB-A.01.04.BIN](../663xB-A.01.04.BIN), not from the 66332A image. An earlier
+build was tested successfully on a 6634B. The VLIM build below has only been
+verified offline. Both files are 262,144 bytes
 (65,536 little-endian TMS320C32 words).
 
 | Image | SHA-256 |
 |---|---|
 | Stock A.01.04 | `eefbbe4ecf28d7a29a3163ecee0d6e9eb8c7fc9f5c9f36582c762cecadb52c10` |
-| Patched A.02.04 | `8847050dcc76e5e2ee57a4e32276aeed55c638991a938c4de8671e7eb3f4e842` |
+| Patched A.02.04 | `a9bbf58c29270f2fcf61deabe1c5e638d968510f25c9e96d11f352d8decf8a48` |
 
 ## What changes
 
-The signed-voltage behavior below applies only in AUTO mode (`OUTP:REL:POL AUTO`, bit 30 of the state record, saved and recalled like the polarity). `OUTP:REL:POL NORM`/`REV` (the default manual mode) keeps every stock behavior; see [relay polarity mode](../../README.md#relay-polarity-mode-outprelpol-normrevauto).
+The signed-voltage behaviour below applies only in AUTO mode (`OUTP:REL:POL AUTO`, bit 30 of the state record, saved and recalled like the polarity). `OUTP:REL:POL NORM`/`REV` (the default manual mode) keeps stock unsigned programming; see [relay polarity mode](../../README.md#relay-polarity-mode-outprelpol-normrevauto).
 
 | With Relay Option 760, AUTO mode | A.02.04 behavior |
 |---|---|
@@ -25,9 +26,12 @@ The signed-voltage behavior below applies only in AUTO mode (`OUTP:REL:POL AUTO`
 | Front-panel voltage | The voltage getter supplies the signed setpoint and negative minimum to the editor so knob/arrow steps can cross zero. The initial minimum stays zero until the getter has run. |
 | Scalar voltage and current readback (SCPI and front-panel meter) | DC changes sign in **applied** REV, not when REV is merely requested. MAX/MIN and HIGH/LOW exchange sources before negation. Errors and no-data sentinels are preserved. |
 
-With or without Option 760, the Protect menu offers [front-panel voltage limits](../../README.md#front-panel-voltage-limits). These affect only the VOLT keypad, arrows and knob; they do not trip protection or restrict remote programming.
+With or without Option 760, [VOLT:LIM:LOW and HIGH](../../SCPI.md#voltage-limits)
+share the Protect menu's window. Immediate `VOLT` rejects conflicts with `-221`
+after model validation (`-222`). Triggers and COMP are unaffected. `*SAV`, `*RCL`
+and power-on `RCL0` use [VLIM extension records](../../CALIBRATION_EXPORT.md#optional-vlim-preset-storage).
 
-Without Option 760 the SCPI voltage setters and queries delegate to their stock B handlers.
+Without Option 760, accepted voltage requests and voltage queries delegate to the stock B handlers.
 The extra option probe is not timing-neutral. The 6632B/6633B/6634B do not
 support buffered `FETC:VOLT?` or `FETC:CURR?`; the 66332A acquisition-tag change does not
 apply here. RMS, arrays, current settings, the `CC+`/`CC-` status bits, OVP,
@@ -86,10 +90,13 @@ and [complete hook/diff log](../patch/build/patch_log.txt).
 - Startup applies 301 `.cinit` records at `0xB8B9..0xC57A` (including
   terminator) and copies `0xD2C9..0xD448` to `0x87FE00`. The 66332A base
   `0xD400` would overwrite that RAM-code source. There are also nonzero data
-  **after** it. The patch occupies 726 words at `0xE300..0xE5D5` in the
-  zero-filled tail starting at `0xE2C7`. Of the 764 changed words, the other
-  ones outside that region are the splices, menu pointer, heap ceiling,
-  relay-mode hooks and revision characters listed in the build log.
+  **after** it. The main patch occupies 1,048 words at `0xE300..0xE717` in the
+  zero-filled tail starting at `0xE2C7`. The `-221` event is at `0xF671..0xF673`.
+  The build log records 1,063 changed words in total.
+- The voltage group pointer is at `0x1DC1`, the `SYST:ERR?` text lookup at `0x7031`
+  and the diagnostic query validator call at `0x2703`. The save path returns to
+  the extension writer at `0x621E` before unlocking. The `0x61C6` recall hook
+  also handles the slot-zero path selected at `0x5EF2`.
 - Relay polarity mode: the `OUTP:REL:POL` setter/query leaf words `0x1F88`/`0x1F8B`
   (stock `0x598B`/`0x5997`) and its response descriptor `0x1F84` point at the
   shared [relay_mode.inc](../../common/relay_mode.inc) routines. The `.cinit` choice
@@ -140,8 +147,8 @@ Override `GHIDRA_HEADLESS` if Ghidra is not installed through Homebrew.
 | Offline check | Result |
 |---|---|
 | [Ghidra disassembly and hook check](../patch/verify/results/verify_disasm_A0204.txt) | Hook destinations, Protect list, heap ceiling, version strings and patch stack checks passed. |
-| [Comparison with GNU objdump and the image](../patch/verify/results/compare_listing_A0204.txt) | 653 instructions and 88 voltage-table/menu data words; 0 mismatches. |
-| [Ghidra execution](../patch/verify/results/emulate_A0204.txt) | 408 checks passed, 0 failed, no memory faults. Covers signed programming and measurements, save/recall, panel editing with and without the option and in manual mode, reset, flash expiry across tick wrap, and the `OUTP:REL:POL NORM\|REV\|AUTO` setter, query, panel item, COMP POL entry, and the AUTO bit through `*SAV`/`*RCL`/`*RST`. |
+| [Comparison with GNU objdump and the image](../patch/verify/results/compare_listing_A0204.txt) | 863 instructions and 185 table/menu data words; 0 mismatches. |
+| [Ghidra execution](../patch/verify/results/emulate_A0204.txt) | 479 checks passed, 0 failed, no memory faults. Covers signed programming, measurements, panel edits, relay mode, SCPI numeric conversion, limits and error queue, preset storage, RCL0, reset and diagnostic bounds. |
 
 Emulation runs the real B range check, setters, trigger routine, save and
 recall-copy routines, and interrupt restore. The serial status transaction,

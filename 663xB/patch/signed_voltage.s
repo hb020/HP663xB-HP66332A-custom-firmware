@@ -116,27 +116,30 @@
         .set    PEND_REV,       7        ; VTRIG_PEND: pending, signed, REV
         .set    VTAB_N,         4        ; entries in vtab
 
+        .set    SLOT_BASE,      0x44
+        .set    NV_MIRROR,      0x1b20
+        .set    EE_READ,        0x2b16
+        .set    EE_WRITE,       0x2b37
+        .set    EE_LOCK,        0x9b47
+        .set    EE_UNLOCK,      0x9b7d
+        .set    SAVE_WRITE,     0x620e
+        .set    SAVE_UNLOCK,    0x621f
+        .set    DIAG_ENABLED,   0x64a
+        .set    ERROR_TEXT,     0x7011
+        .set    VOLT_ALC,       0x1d6e
+        .set    VOLT_LEV,       0x1db5
+        .set    VOLT_PROT,      0x1d45
+        .set    VOLT_RESULT,    0x1d9b
+        .set    VOLT_UNITS,     0x1490
+        .set    FLOAT_PARSE,    0x79cf
+
         .text
 sv_start:
 
 ; -----------------------------------------------------------------------------
 ; int sv_volt_set(Param *p)                  SCPI  VOLTage[:LEVel][:IMMediate]
 ; -----------------------------------------------------------------------------
-sv_volt_set:
-        call    sv_auto
-        cmpi    0,r0
-        bne     vs_present
-        br      ORIG_VOLT_SET           ; option absent: original, same stack
-vs_present:
-        push    ar3
-        ldi     sp,ar3
-        ldi     *-ar3(2),ar2
-        call    sv_pval                 ; R0 = signed value (MIN/MAX = -/+Vmax)
-        pushf   r0
-        call    sv_apply
-        subi    1,sp
-        pop     ar3
-        rets
+        .include "vlim_scpi.inc"
 
 ; -----------------------------------------------------------------------------
 ; int sv_volt_q(Param *p, float *out)        SCPI  VOLTage?  [MIN|MAX]
@@ -574,10 +577,7 @@ sr_copy:
         ldf     *+ar4(1),r1
         negf    r1,r1
         stf     r1,*+ar4(1)
-sr_done:
-        call    IRQ_LEAVE
-        subi    1,sp
-        br      0x620e                  ; stock NVRAM write and checksum
+        .include "vlim_store.inc"
 
 sv_recall_idle:
         ldf     @VTRIG,r0
@@ -593,6 +593,7 @@ sv_recall_idle:
         call    IRQ_LEAVE
         subi    1,sp
 ri_done:
+        call    vl_load
         ldi     @ACTIVE,r1
         beq     ri_resume
         call    vl_recall
@@ -622,4 +623,5 @@ vtab:
         .word   0x054cc083, 0x05b33f7d  ; +/-51.188 V  (6633B)
         .word   0x064cc28f, 0x06b33d71  ; +/-102.38 V  (6634B)
         .include "panel_menu.inc"
+        .include "vlim_tables.inc"
 sv_end:

@@ -46,9 +46,9 @@ This new ROM provides 2 main additions:
 
 ## Status of the work on the ROM
 
-**TESTED on 6634B, test on 66332A TODO**
-
-Work in progress regarding the storage of VLIM in the presets.
+An earlier 663xB build was tested successfully on a 6634B. The current builds add
+VLIM preset storage and SCPI control. Both have been checked in emulation, **not
+on hardware**. The revision strings have not changed.
 
 ## Stock firmware
 
@@ -86,7 +86,7 @@ These firmwares are also used on other PSUs from the same era:
 
 Not all support the same options, wattage or sink capabilities. It is possible to transform a 6632B into a 66332A, see [here](https://nicolas.tv/blog/6632b-to-66332a-mod).
 
-The new ROM is only tested on the 100W versions: the 66332A and the 663xB. These all have symmetrical sink and source capabilities.
+The target 100 W models (66332A and 663xB) have symmetrical sink and source capabilities.
 
 ## What does this new firmware bring
 
@@ -106,7 +106,7 @@ It is fully retro compatible: manual relay control is still possible, and the in
 - `OUTP:REL:POL AUTO` selects **AUTO mode**: the sign of the programmed voltage selects the polarity, as described below. The programmed polarity is kept until the next voltage.
 - `OUTP:REL:POL?` returns `NORM` or `REV` in manual mode and `AUTO_NORM` or `AUTO_REV` in AUTO mode.
 - The front-panel Output → `RELAY` polarity item offers `NORM`, `REV` and `AUTO`. COMP `POL 0`/`POL 1` select manual `REV`/`NORM`.
-- The mode follows the same rules as `NORM`/`REV`: it is bit 30 of the state record (`AUTO_BIT` in [relay_mode.inc](common/relay_mode.inc)), next to the polarity bit. `*SAV`/`*RCL` carry it, `*RST` selects manual `NORM`, and power-on follows `OUTP:PON:STAT` (`RST` → manual, `RCL0` → slot 0). Changing the mode never writes the EEPROM. A real mode change, including a `*RCL` into the other mode, clears the front-panel voltage limits. Leaving AUTO turns a staged signed `VOLT:TRIG` into an ordinary staged magnitude.
+- The mode follows the same rules as `NORM`/`REV`: it is bit 30 of the state record (`AUTO_BIT` in [relay_mode.inc](common/relay_mode.inc)), next to the polarity bit. `*SAV`/`*RCL` carry it, `*RST` selects manual `NORM`, and power-on follows `OUTP:PON:STAT` (`RST` → manual, `RCL0` → slot 0). Changing the mode directly clears the live limits without writing EEPROM. Recall checks the [restored limits](#2-front-panel-voltage-limits) against the restored mode. Leaving AUTO turns a staged signed `VOLT:TRIG` into an ordinary staged magnitude.
 - On the 66332A, an acquisition started in manual mode cannot be fetched as a signed reading after switching to AUTO (error 603); measure again.
 - Without Option 760, `OUTP:REL:POL` and its query return −241 as in the stock firmware, and a recalled AUTO bit has no effect.
 
@@ -115,7 +115,7 @@ It is fully retro compatible: manual relay control is still possible, and the in
 - **User interface:** The front-panel `VOLT` editor shows the signed setpoint and lets the knob and arrow keys cross zero, without using the Output menu. Negative voltage selects `REV`; zero or positive selects `NORM`. The voltage and current meters follow applied polarity, swapping MAX/MIN and HIGH/LOW before negating in `REV`.
 - **SCPI:** Existing `VOLT` and `VOLT:TRIG` commands accept signed values up to the stock model limit in either direction, and their queries report the sign. `MIN` and `MAX` in `VOLT`, `VOLT?`, `VOLT:TRIG` and `VOLT:TRIG?` select the negative and positive limits. A triggered voltage changes polarity only when applied. Scalar voltage and current measurements report signed DC, MAX, MIN, HIGH and LOW; RMS and array readings are unchanged. `CURR` stays a positive limit and applies in both directions.
 - **NVRAM:** `*SAV` and `*RCL` preserve the immediate and triggered signs without arming a trigger on recall. The record layout, checksums and calibration data are unchanged. Existing presets remain readable, but stock firmware cannot decode the new marker used when the two saved polarities differ.
-- **Other changes:** The patch reuses the stock relay switching sequence. Without Option 760, voltage programming and readings work as in the stock firmware, with two exceptions: each voltage command or query first probes for the option, which adds a small delay, and recalling a preset saved with opposite immediate and triggered polarities (only possible with the option) restores the triggered voltage as a positive magnitude. 
+- **Other changes:** The patch reuses the stock relay switching sequence. Without Option 760, voltages are unsigned but the [user limits](#2-front-panel-voltage-limits) still apply. An AUTO preference adds an option probe. Recalling a preset saved with opposite immediate and triggered polarities restores the triggered voltage as a positive magnitude.
 
 **Unchanged by this:**
 
@@ -174,18 +174,20 @@ There is only one current setpoint, and the stock range check keeps it positive.
 - **66332A:** the polarity is recorded when the acquisition starts. If the polarity reverses during the sweep, the query returns error 603 instead of a reading.
 - **663xB:** uses the applied polarity at the moment the query runs. No mixed-sweep detection.
 
-*Without Option 760:* signs are as in the stock firmware, and `OUTP:REL:POL` returns −241. See *Other changes* above for the two exceptions.
+*Without Option 760:* signs are as in the stock firmware, and `OUTP:REL:POL` returns −241.
 
 ### 2) Front-panel voltage limits
 
-This allows easy manual voltage control between 2 manually set limits, without risking shooting above or below when using the knob.
+The front panel and SCPI share a voltage window. The panel clamps edits to this
+window; immediate SCPI `VOLT` commands outside it are rejected.
 
 Press **Shift-Voltage (OV)** and scroll past the stock protection items to **`VLIM:LO`** and **`VLIM:HI`**. Open an item to see its current value; enter a voltage and press **Enter** to change it. Setting a limit does **not** move the output. For example, set LO to `2.000` and HI to `5.000` to restrict subsequent front-panel `VOLT` changes to 2–5 V.
 
 - **User interface:** The knob and editor arrows stop at the limits; keypad Enter applies the nearest allowed voltage. Trying to go past a user limit briefly lights `Prot` (nominally one second), with no beep, error or protection trip. Landing exactly on a limit does not flash. If a limit entry crosses the other limit, it stops at that limit and flashes too. If the setpoint is already outside the window, the first knob or arrow step snaps to the nearer endpoint. Arrows edit the displayed value; Enter applies it.
 - **Range and undo:** Without Relay AUTO mode (see above) the defaults are `0..Vmax`; with it they are `−Vmax..+Vmax`. To remove one limit, set it back to its model endpoint. A full instrument `*RST` also clears both, along with its usual reset effects. With neither limit set, an out-of-model keypad entry still gives the stock `OUT OF RANGE`.
-- **SCPI and NVRAM:** There is no `VLIM` command. Remote voltage programming, triggers, COMP and explicit polarity changes are not constrained. `*SAV` does not save limits. Recall keeps the window if the restored signed voltage is inside it (including either endpoint); otherwise it clears both limits and keeps the recalled voltage. Power cycling clears them.
-- **Other protection:** This is a front-panel editing aid, **not an output safety limit**. OVP, current limiting, calibration and real protection indications are unchanged.
+- **SCPI:** `VOLT:LIM:LOW 2` and `VOLT:LIM:HIGH 5` set the same 2–5 V window. `VOLT:LIM:LOW?` and `VOLT:LIM:HIGH?` return the effective bounds. `VOLT 6` now leaves the setpoint and polarity unchanged and queues `-221, Settings conflict`. A model-range violation still gives `-222, Data out of range` first. See [SCPI examples](SCPI.md#voltage-limits).
+- **Presets:** `*SAV n` saves both limits in NVRAM (in a [separate extension record](CALIBRATION_EXPORT.md#optional-vlim-preset-storage) ). `*RCL n` restores them, including a saved inactive window. With a legacy or invalid record, recall checks the current limits instead. A mode mismatch or a recalled voltage outside the window clears the limits, not the voltage. Power-on `RCL0` restores slot 0; power-on `RST` clears the window.
+- **Scope:** This is a programming aid, **not an output safety limit**. `VOLT:TRIG`, trigger application, COMP and explicit relay commands are not constrained. `OVP`, current limiting, calibration and protection indications are unchanged.
 
 ## How to program the ROM
 
@@ -203,7 +205,7 @@ If you want to build the images yourself, read this.
 
 Each builder verifies its own stock ROM, assembles the added functionality, and splices it into a copy. The two stock ROMs are not interchangeable.
 
-Start at the workspace root with Python 3.10+ and GNU binutils 2.43.1 built for `tic4x-coff` (see [toolchain setup](#toolchain-setup)). For each model you need the stock image, its `patch/build_*.py` and `patch/signed_voltage.s`, and the shared [panel code](common/panel_limits.inc), [relay mode code](common/relay_mode.inc) and [menu descriptors](common/panel_menu.inc) in `common/`. These sources contain the **added patch**, not a disassembly of the stock ROM.
+Start at the workspace root with Python 3.10+ and GNU binutils 2.43.1 built for `tic4x-coff` (see [toolchain setup](#toolchain-setup)). For each model you need the stock image, its `patch/build_*.py` and `patch/signed_voltage.s`, and all the shared includes in [common/](common/). These sources contain the **added patch**, not a disassembly of the stock ROM.
 
 ```sh
 # Use the supplied macOS arm64 tools, or substitute your own install prefix.
@@ -229,7 +231,7 @@ For a minimum build, use the inputs above and a working `tic4x-coff` binutils to
 |---|---|
 | `663xB/663xB-A.01.04.BIN`; `66332A/66332A-A.01.03.BIN` | Matching stock ROMs, required to build the corresponding `663xB-A.02.04.BIN` and `66332A-A.02.03.BIN` targets. `663xB` here refers to the 6632B, 6633B and 6634B family. |
 | `663xB/patch/build_a0204.py`, `663xB/patch/signed_voltage.s`; `66332A/patch/build_a0203.py`, `66332A/patch/signed_voltage.s` | Model-specific patch builders and source, required to build the targets. |
-| `common/panel_limits.inc`, `common/relay_mode.inc`, `common/panel_menu.inc` | Front-panel limits, relay polarity mode and menu data assembled into both targets. |
+| `common/*.inc` | Shared panel and relay logic, SCPI limit handlers and tables, and VLIM preset storage. |
 | `66332A/tools/tic4x-coff-binutils*/` | Shared host toolchain: `bin/` contains the target-prefixed executables; `lib/`, `share/` and `tic4x-coff/` are installed support files. Built from GNU sources, not from firmware. A working equivalent toolchain may be used instead. |
 | `663xB/ghidra/scripts/`, `66332A/ghidra/scripts/` | Supplied, model-specific Java analysis scripts, needed only to regenerate the disassembly. Use the `663xB` scripts for the B family and the `66332` scripts for the A. |
 | `66332A/ghidra/TMS320C3x/` | Shared Ghidra processor extension, needed only to regenerate the disassembly and not extracted from either ROM. `data/languages/` holds the SLEIGH source and language/compiler specifications; `.sla` is compiled and `.sla.lock` is not a source input. Use this adapted module for **both** models. |
@@ -313,11 +315,15 @@ Each model directory under `$work` should now contain the `.gpr`/`.rep` pair and
 
 # NVRAM dump tool for these PSUs
 
-`getnvram.py` dumps the full contents of the NVRAM, with explanations of the contents; it is capable of printing a markdown report with explanations of all values stored.
+`getnvram.py` exports the five stock NVRAM sections as Markdown or binary.
+Use `--vlim` only with a build that supports [VLIM preset storage](CALIBRATION_EXPORT.md#optional-vlim-preset-storage).
+It appends the 64 extension words without the unused gap. Earlier A.02 builds
+have the same revision strings but reject those reads.
 
 Usage:
 ```text
-usage: getnvram.py [-h] [-g GATEWAY_ADDRESS] [--bin] [gpib_address] [calibration_passcode]
+usage: getnvram.py [-h] [-g GATEWAY_ADDRESS] [--bin] [--vlim]
+                   [gpib_address] [calibration_passcode]
 
 Export the instrument's calibration data and other NVRAM contents.
 
@@ -330,6 +336,8 @@ options:
   -g, --gateway-address GATEWAY_ADDRESS
                         IP address of the VXI-11.2 GPIB gateway. Default: 192.168.7.207
   --bin                 output the NVRAM data in binary format. Default: False
+  --vlim                append 64 VLIM words; only for A.02.03/04 builds with
+                        preset limit storage
 ```
 
 Example outputs are given in the `nvram_*.bin` and `nvram_*.md` files.
@@ -337,9 +345,9 @@ Example outputs are given in the `nvram_*.bin` and `nvram_*.md` files.
 The exporter accepts the stock and extended ROMs for each supported model:
 01.03/02.03 for the 66332A, and 01.04/02.04 for the 6631B through 6634B.
 The Markdown dump reports the raw value of every CONFIG bit. For the extended
-02.03/02.04 revisions it labels bit 10 as the `OUTP:REL:POL AUTO` preference
-(see [Relay polarity mode](#relay-polarity-mode-outprelpol-normrevauto)). Every other bit 10–31, and
-bit 10 on stock revisions, is labelled `unsure` for stock use. See the
+02.03/02.04 revisions it labels bit 30 of the packed state flags as the
+`OUTP:REL:POL AUTO` preference (see [Relay polarity mode](#relay-polarity-mode-outprelpol-normrevauto)).
+CONFIG bits 10–31 remain `unsure`. See the
 [CONFIG word audit](CALIBRATION_EXPORT.md#relay-mode-investigation-stock-config-word-audit).
 
 # Documentation

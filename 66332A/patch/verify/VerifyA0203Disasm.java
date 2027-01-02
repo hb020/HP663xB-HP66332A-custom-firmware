@@ -26,6 +26,9 @@ public class VerifyA0203Disasm extends GhidraScript {
     private int failures = 0;
 
     private static final String[] ROUTINES = {
+        "vl_store", "vl_binding", "vl_sum", "vl_load", "vl_diag_read", "vl_error_text",
+        "vl_check_request", "vl_scpi_lo", "vl_scpi_hi", "vl_scpi_lo_q", "vl_scpi_hi_q",
+        "vl_mode_bounds", "vl_save_bound",
         "sv_volt_set", "sv_volt_q", "sv_vtrig_set", "sv_vtrig_q", "sv_trigger",
         "sv_meas_dc", "sv_meas_max", "sv_meas_min", "sv_meas_high", "sv_meas_low", "sv_meas_common",
         "sv_mtr_dc", "sv_mtr_max", "sv_mtr_min", "sv_mtr_high", "sv_mtr_low", "sv_mtr_common",
@@ -94,6 +97,11 @@ public class VerifyA0203Disasm extends GhidraScript {
                 } else {
                     stack.remove(stack.size() - 1);
                 }
+            } else if (m.equals("ADDI") && ops.toUpperCase().endsWith(",SP")) {
+                int n = Integer.decode(ops.substring(1, ops.indexOf(',')));
+                if (n != 16 || !(name.equals("vl_store") || name.equals("vl_load")))
+                    fail(name + ": unexpected frame allocation");
+                stack.addAll(Collections.nCopies(n, "local"));
             } else if (m.equals("SUBI") && ops.toUpperCase().endsWith(",SP")) {
                 int n = Integer.decode(ops.substring(1, ops.indexOf(',')));
                 if (n > stack.size()) fail(name + ": SUBI below frame at " + Long.toHexString(pc));
@@ -164,6 +172,7 @@ public class VerifyA0203Disasm extends GhidraScript {
         for (String r : ROUTINES) checkRoutine(r);
 
         Object[][] dataHooks = {
+            {0x1DCDL, "vl_volt_group"},
             {0x3400L, "vl_menu"},
             {0x1DADL, "sv_volt_set"}, {0x1DB0L, "sv_volt_q"}, {0x1D8FL, "sv_vtrig_set"}, {0x1D92L, "sv_vtrig_q"},
             {0xBF97L, "sv_fp_get"}, {0xBF98L, "sv_fp_set"},
@@ -189,6 +198,7 @@ public class VerifyA0203Disasm extends GhidraScript {
             println(String.format("HOOK %04x : %s %s", a, i, ok ? "-> sv_trigger OK" : "WRONG"));
         }
         Map<Integer, String> splices = Map.ofEntries(Map.entry(0x5398, "sv_meas_dc"),
+            Map.entry(0x26dc, "vl_diag_read"), Map.entry(0x6fc0, "vl_error_text"),
             Map.entry(0x0813, "vl_reset"), Map.entry(0x4b5c, "vl_annunciators"),
             Map.entry(0x48ce, "vl_arrow"), Map.entry(0x48d6, "vl_arrow"),
             Map.entry(0x602d, "vl_knob"), Map.entry(0x603a, "vl_knob"),
@@ -202,7 +212,7 @@ public class VerifyA0203Disasm extends GhidraScript {
             Map.entry(0x0A7E, "sv_pol_apply"), Map.entry(0x0A83, "sv_pol_apply"));
         for (var entry : new TreeMap<>(splices).entrySet()) {
             int a = entry.getKey();
-            int opcode = Set.of(0x6159, 0x5613, 0x5D5E, 0x0813, 0x48ce, 0x48d6, 0x602d, 0x603a, 0x0A7E, 0x0A83)
+            int opcode = Set.of(0x26dc, 0x6fc0, 0x6159, 0x5613, 0x5D5E, 0x0813, 0x48ce, 0x48d6, 0x602d, 0x603a, 0x0A7E, 0x0A83)
                 .contains(a) ? 0x62000000 : 0x60000000;
             if (currentProgram.getMemory().getInt(word(a)) != (opcode | sym.get(entry.getValue())))
                 fail("wrong splice at " + Integer.toHexString(a));
@@ -210,6 +220,10 @@ public class VerifyA0203Disasm extends GhidraScript {
         }
         if (currentProgram.getMemory().getInt(word(0xBE97)) != 0) fail("reclaimed DC statistic cell");
         if (currentProgram.getMemory().getInt(word(0xc191)) != 0x8832f7) fail("reserved panel RAM");
+        if (currentProgram.getMemory().getInt(word(0x61b1)) != 0x78800000 ||
+            currentProgram.getMemory().getInt(word(0x2676)) != 0x6200265e ||
+            currentProgram.getMemory().getInt(word(0x2662)) != 0x04e20083)
+            fail("save return or DIAG write gate");
         StringBuilder ver = new StringBuilder(), comp = new StringBuilder();
         for (int k = 0; k < 7; k++) {
             ver.append((char) currentProgram.getMemory().getInt(word(0xBE2B + k)));

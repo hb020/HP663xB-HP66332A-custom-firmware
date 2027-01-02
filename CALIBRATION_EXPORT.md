@@ -17,14 +17,14 @@ Read addresses **0 through 19**, inclusive, for the 20-word CAL block. Each
 address returns one 32-bit EEPROM word, encoded as a response such as `#H...`.
 The block includes its checksum in word 0. It is not the whole EEPROM image.
 
-The diagnostic interface exposes 131 logical words on the 66332A
+The stock diagnostic interface exposes 131 logical words on the 66332A
 (`0x00`–`0x82`) and 132 on the 663xB family (`0x00`–`0x83`). The difference
 is an extra RDO word on the 663xB, which shifts later addresses by one. These
 are firmware-visible word counts, not a measurement of physical EEPROM
 capacity. The per-address meanings and unresolved fields are listed in
 [getnvram.py](getnvram.py).
 
-Before writing either export format, `getnvram.py` checks all five sections:
+Before writing either export format, `getnvram.py` checks all five stock sections:
 
 | Section | 66332A words | 663xB words |
 |---|---|---|
@@ -96,16 +96,42 @@ firmware revisions `A.02.03`/`A.02.04` the dump tool labels that bit
 (`RELAY_AUTO_BIT` in [getnvram.py](getnvram.py), kept equal to `AUTO_BIT` by a
 unit test); for stock revisions it stays an unsure raw bit.
 
-Do not treat the first word beyond the dump as a spare word. The stock
-diagnostic bounds checks are at `0x265E` / `0x2685`; those checks describe
-the **logical** image, not which serial EEPROM addresses are physically
-distinct. The [HP service manual, chapter 4](https://archive.org/details/hp_5962-8119)
-identifies an EEPROM on the A2 interface board but does not give a spare
-address in its description of that device. The other CONFIG payload words
-are not padding: they contain packed interface/status settings, a sample
-count, a sample interval and a calibration passcode. For example, on A the
-count is compared as a whole word (`0x3225`) and the interval as a float
-(`0x31E7`); setting a high bit in either is not a storage workaround.
+### Optional VLIM preset storage
+
+The stock diagnostic bounds checks (`0x265E` / `0x2685`) describe the
+**logical** image, not the physical EEPROM capacity. No stock word is
+repurposed. The target 93C76 stores 512 × 16 bits, or 256 logical 32-bit
+words. **Addresses above `0xFF` alias lower addresses on a 93C76** because
+the chip ignores the top address bit. A 93C86 is also possible (see the
+[6634B board](docs/6634B_pcb_cpu_eeprom.png)); its extra `0x100`–`0x1FF`
+space is not used or required.
+
+On A.02.03/A.02.04 builds **with VLIM storage**, `DIAG:EEPR?` accepts
+logical addresses `0x00`–`0xFF` (decimal 0–255). Only the read range changes:
+diagnostic writes and the five stock section writers retain their original
+bounds. Both families leave the gap after STATE (`0x83` or `0x84` through
+`0xBF`) unused and store four independent records at `0xC0`, `0xD0`, `0xE0`
+and `0xF0` for slots 0–3. Each record contains 16 words:
+
+| Offset | Contents |
+|---|---|
+| 0 | 32-bit one's complement of the sum of offsets 1–15 |
+| 1 | Magic and version `0x564C0001` (`VL`, version 1) |
+| 2 | Binding: sum modulo 2³² of the 16 stock preset words at `0x43 + 16*n` (66332A) or `0x44 + 16*n` (663xB), excluding the shared STATE checksum |
+| 3 | `ACTIVE`: bit 0 enables LO, bit 1 enables HI; zero means neither limit is active |
+| 4 | `LIM_MODE`: stored AUTO preference (`sv_pref` in [relay_mode.inc](common/relay_mode.inc)): 0 = manual, 1 = AUTO, not relay polarity |
+| 5–6 | `USER_LO`, `USER_HI` in volts (TI C3x floats); only active bounds apply |
+| 7–15 | Reserved, written as zero |
+
+A record must pass the checksum, magic/version and binding checks, with
+`ACTIVE` in `0..3` and `LIM_MODE` in `0..1`. The binding detects a changed
+preset sum, for example after a stock `*SAV`, but not changes with the same sum.
+Blank (all `0xFFFFFFFF`) records are normal before the first save. The
+exporter warns on standard error for each blank or invalid record, marks it
+in Markdown and preserves the raw words in both formats. An invalid record
+is treated as absent on recall. A valid record does not guarantee active
+limits after recall: a mode change or a recalled voltage outside the window
+clears them. These limits are not output safety limits.
 
 ### Export formats and usage
 
@@ -125,11 +151,31 @@ someone else's state. Enabling calibration may require the instrument's
 passcode; obtain it from the instrument owner or service procedure. Do not
 save the passcode in this file or in source control.
 
-From the workspace root, run `python3 getnvram.py gpib_address [calibration_passcode]`, 
-replacing `gpib_address` with the instrument's address on the bus, and the 
-`calibration_passcode` of the instrument.
+From the firmware repository root, run:
 
-The following PyVISA-style example assumes `psu` is an open instrument
+```text
+python3 getnvram.py gpib_address [calibration_passcode] [--bin] [--vlim]
+```
+
+The default `nvram_<gpib_address>.md` covers only the five stock sections.
+Use `--vlim` to append the four extension records **only if the installed
+build supports VLIM storage**. Earlier A.02 images report the same revision
+but reject these reads, so the script does not probe automatically. It
+rejects `--vlim` on A.01. A failed read or malformed response aborts the
+export rather than producing a partial backup.
+
+`--bin` writes `nvram_<gpib_address>.bin` as headerless little-endian
+unsigned 32-bit words. With `--vlim`, the unchanged stock image comes first,
+then `0xC0`–`0xFF` in address order, **without padding** for the gap. Markdown
+shows the actual logical addresses in decimal. Both modes reuse the same
+filename for a given format; keep separate backups in separate directories.
+
+| Family | Default binary | `--bin --vlim` |
+|---|---|---|
+| 66332A | 131 words (524 bytes) | 195 words (780 bytes) |
+| 663xB | 132 words (528 bytes) | 196 words (784 bytes) |
+
+The following **CAL-only** PyVISA-style example assumes `psu` is an open instrument
 resource and `calibration_passcode` was obtained securely. It refuses to run
 if calibration mode was already enabled, reads and validates the whole block,
 then disables the mode it enabled. The output file is created only after the
@@ -185,7 +231,8 @@ little-endian unsigned 32-bit integers.
   an export command. Do not send it for a backup.
 - Do not use `EEINIT` for backup; it initializes nonvolatile memory and may
   erase calibration or other instrument data.
-- This procedure reads only the CAL block, not all EEPROM contents.
+- The example reads only CAL. The script also exports RDO, RST, CONFIG and
+  STATE, plus the optional VLIM records. Neither is a full physical dump.
 
 ## Does a firmware ROM swap invalidate NVRAM?
 
@@ -200,14 +247,14 @@ firmware ROM in either of these same-family upgrades:
 These ranges are byte-for-byte identical within each ROM pair. At normal
 startup, the firmware checks each section against its own data checksum,
 not the ROM revision. Valid calibration constants, configuration settings,
-and existing saved states should therefore remain valid. The 663xB A.02.04
-ROM has been tested successfully on 663xB hardware; the 66332A A.02.03 ROM
-has not been bench-tested. No separate before/after NVRAM comparison is
-recorded here.
+and existing saved states should therefore remain valid. An earlier 663xB
+A.02.04 build was tested successfully on a 6634B. Neither VLIM build has
+been bench-tested. No separate before/after NVRAM comparison is recorded here.
 
 Before the swap, use [getnvram.py](getnvram.py) to export all five sections.
 After first boot, export again **in a different directory** so the second
-dump does not overwrite the first, then compare the binary dumps. Do not run
+dump does not overwrite the first, then compare the binary dumps without
+`--vlim` (or compare only their stock prefixes). Do not run
 `ROMUPD` or `EEINIT` as part of the swap: these are [NVRAM service
 operations](ROM_PATCHING.md#what-romupd-and-eeinit-do), not
 firmware installation steps.
@@ -215,7 +262,8 @@ firmware installation steps.
 The saved-state caveat applies on **downgrade**, not upgrade. If a preset
 saved under A.02 uses opposite immediate and triggered voltage polarities,
 A.01 does not recognize its trigger-sign marker. Do not rely on that preset
-after reverting to A.01. This affects preset recall, not calibration.
+after reverting to A.01. Stock firmware also ignores VLIM records. This
+affects preset recall, not calibration.
 
 ## Firmware evidence
 

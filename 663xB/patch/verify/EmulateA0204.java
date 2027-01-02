@@ -59,7 +59,6 @@ public class EmulateA0204 extends PanelLimitChecks {
     private EmulatorHelper emu;
     private int present;
     private long outBase;                   // OUT_BASE plus the AUTO bit of the reset mode
-    private final List<String> log = new ArrayList<>();
     private final List<String> caveWrites = new ArrayList<>();
     private final Set<String> faults = new TreeSet<>();
     private final Map<Long, Long> stubValue = new HashMap<>();
@@ -255,11 +254,14 @@ public class EmulateA0204 extends PanelLimitChecks {
         else if (p == 0x5862) log.add("post inhibit during reset");
         else if (p == 0xb4a5) setReg("R0", (int) reg("R0") / (int) reg("R1"));
         else if (p == 0xb52f) setReg("R0", (int) reg("R0") % (int) reg("R1"));
-        else if (p == NV_LOCK || p == NV_UNLOCK || p == NV_WRITE || p == NV_CHECKSUM) {
+        else if (p == RESPONSE) captureResponse(sp);
+        else if (p == 0x59cf) setReg("R0", 0); // boot output enable
+        else if (p == NV_LOCK || p == NV_UNLOCK || p == NV_WRITE || p == NV_CHECKSUM || p == 0x2b16) {
+            if (p == NV_WRITE || p == 0x2b16) transfer(p == NV_WRITE, sp);
             log.add(String.format("nv_%04x(%x,%x,%x)", p, rd(sp - 1), rd(sp - 2), rd(sp - 3)));
             setReg("R0", 0);
         }
-        else if (STATE_IO.contains(p)) setReg("R0", 0);
+        else if (p == 0x883f || p == 0x6b4a || STATE_IO.contains(p)) setReg("R0", 0);
         else {
             for (int i = 0; i < 5; i++) {
                 if (p == O_MEAS[i]) {
@@ -313,6 +315,7 @@ public class EmulateA0204 extends PanelLimitChecks {
         long sp = reg("SP"), base = sp;
         for (int i = args.length - 1; i >= 0; i--) wr(++sp, args[i]);
         wr(++sp, RET_MAGIC);
+        if (func == 0x5ef2) wr(++sp, reg("R4")); // enter at boot selector after saved R4
         setReg("SP", sp);
         setPc(func);
         int steps = 0;

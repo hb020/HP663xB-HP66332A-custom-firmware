@@ -19,10 +19,12 @@ SHARED = ROOT.parent / "common"
 BUNDLED = ROOT.parent / "66332A/tools/tic4x-coff-binutils-2.43.1/bin/tic4x-coff-"
 STOCK = "eefbbe4ecf28d7a29a3163ecee0d6e9eb8c7fc9f5c9f36582c762cecadb52c10"
 BASE = 0xE300
+CAVE_END = 0x8A71 + 3 * 0x2400  # reserve a native negative-event triple for -221
 ROM = struct.Struct("<65536I")
 CALL = 0x62000000
 
 DESCRIPTORS = {
+    0x1DC1: (0x2529, "vl_volt_group"),
     0x1DA1: (0x66EB, "sv_volt_set"), 0x1DA4: (0x66FE, "sv_volt_q"),
     0x1D83: (0x6712, "sv_vtrig_set"), 0x1D86: (0x6733, "sv_vtrig_q"),
     0x20DF: (0x533A, "sv_meas_dc"),  0x20A3: (0x53E3, "sv_meas_max"),
@@ -65,7 +67,8 @@ def digest(data):
 def source_digest():
     return digest(b'\0'.join(p.read_bytes() for p in
                              (SRC, SHARED / "panel_limits.inc", SHARED / "relay_mode.inc",
-                              SHARED / "panel_menu.inc")))
+                              SHARED / "panel_menu.inc", SHARED / "vlim_scpi.inc",
+                              SHARED / "vlim_store.inc", SHARED / "vlim_tables.inc")))
 
 
 def compile_patch(prefix):
@@ -124,7 +127,7 @@ def main():
             "stale or damaged assembly cache; rebuild without --use-cache")
     syms = meta["symbols"]
     start, vt, end = (syms[s] for s in ("sv_start", "vtab", "sv_end"))
-    require(meta["base"] == start == BASE < vt < end <= len(words) and len(blob) == (end - BASE) * 4,
+    require(meta["base"] == start == BASE < vt < end <= CAVE_END and len(blob) == (end - BASE) * 4,
             "blob/symbol extent mismatch")
     code = [w for w, in struct.iter_unpack("<I", blob)]
     ci = {}  # initialized RAM word -> source ROM word
@@ -164,7 +167,9 @@ def main():
              **{k: (CALL | 0x77CD, "sv_trigger") for k in TRIGGERS}}
     hooks[0x6209] = (0x08402101, "sv_save_record")
     hooks[0x61C6] = (0x08211B1F, "sv_recall_idle")
-    panel_calls = {0x0818: (0x08600000, "vl_reset"),
+    panel_calls = {0x2703: (CALL | 0x2685, "vl_diag_read"),
+                   0x7031: (CALL | 0x7011, "vl_error_text"),
+                   0x0818: (0x08600000, "vl_reset"),
                    0x487C: (0x1420061E, "vl_arrow"), 0x4884: (0x1420061E, "vl_arrow"),
                    0x6097: (0x14410301, "vl_knob"), 0x60A4: (0x14410301, "vl_knob")}
     hooks.update(panel_calls)
@@ -180,6 +185,9 @@ def main():
         edits.add(addr)
         log.append(f"{addr:04X}  {old:08X} -> {new[addr]:08X}  {name}")
     for addr, old, updated, what in [(0x339E, 0x32CB, menu, "Protect menu list"),
+                                     (0x621E, 0x08600004, 0x78800000, "return to vl_store before unlock"),
+                                     (CAVE_END, 0, 3, "execution error event"),
+                                     (CAVE_END + 1, 0, (-221) & 0xFFFFFFFF, "Settings conflict"),
                                      (ci[0x881D67], 0x8832FF, 0x8832F7, "heap limit")]:
         require(words[addr] == old, f"wrong {what} at {addr:04X}")
         edits.add(addr)

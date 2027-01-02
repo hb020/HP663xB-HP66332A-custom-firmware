@@ -348,10 +348,10 @@ This was implemented as a proof-of-concept firmware revision **A.02.03**:
 
 | File | Content |
 |---|---|
-| [patch/signed_voltage.s](66332A/patch/signed_voltage.s) | Model-specific source plus the shared includes ([panel_limits.inc](common/panel_limits.inc), [relay_mode.inc](common/relay_mode.inc), [panel_menu.inc](common/panel_menu.inc)): 740 words at `0xD400..0xD6E3` |
+| [patch/signed_voltage.s](66332A/patch/signed_voltage.s) | Model-specific source plus the [shared includes](common/): 1,062 words at `0xD400..0xD825` |
 | [patch/build_a0203.py](66332A/patch/build_a0203.py) | Assembles, checks and splices; writes the image and [patch_log.txt](66332A/patch/build/patch_log.txt) |
 | [patch/build/](66332A/patch/build) | `signed_voltage.bin` (cached code blob), `signed_voltage.lst` (objdump listing), `symbols.json`, `patch_log.txt` |
-| [66332A-A.02.03.BIN](66332A/66332A-A.02.03.BIN) | Patched image, SHA-256 `6302727fae85445c744c30fa0e434a5172d3f152ff3ef46d76adfe98b40cc21e` |
+| [66332A-A.02.03.BIN](66332A/66332A-A.02.03.BIN) | Patched image, SHA-256 `5cfeca03a4d8cdf4a97febb6c6d6a1618c7a9650f09b8b283ca7e92ffb110861` |
 | [patch/verify/](66332A/patch/verify) | Ghidra disassembly verifier, Ghidra emulation harness, listing cross-check, [saved results](66332A/patch/verify/results) |
 
 **The image has not been programmed into a device or run on an instrument.** The evidence below is static analysis plus Ghidra p-code emulation of the patched routines. The original `66332A-A.01.03.BIN` is unchanged (SHA-256 `187d6ec1…fc82f`).
@@ -360,7 +360,7 @@ This was implemented as a proof-of-concept firmware revision **A.02.03**:
 
 | Command / item | A.02.03 |
 |---|---|
-| `OUTP:REL:POL NORM` / `REV` | **Manual mode.** Clears the AUTO bit, then runs the stock polarity setter. Every addition below is disabled; the unit behaves as A.01.03. |
+| `OUTP:REL:POL NORM` / `REV` | **Manual mode.** Clears the AUTO bit, then runs the stock polarity setter. Voltage programming is unsigned; user limits remain available. |
 | `OUTP:REL:POL AUTO` | **AUTO mode.** Sets the AUTO bit; keeps the currently programmed polarity and posts nothing to the sequencer. The sign of the next voltage decides the polarity. |
 | `OUTP:REL:POL?` | Manual: `NORM` or `REV`. AUTO: `AUTO_NORM` or `AUTO_REV` (the programmed polarity). |
 | Front-panel `RELAY` polarity item | Choices `NORM`, `REV`, `AUTO`, with the same effect as the SCPI command. |
@@ -375,13 +375,15 @@ This was implemented as a proof-of-concept firmware revision **A.02.03**:
 
 Stock records and fresh EEPROMs have bit 30 clear, so they recall as manual mode. Stock firmware ignores the bit after a downgrade. Early test builds kept the mode in CONFIG bit 10; that bit is now ignored and harmless.
 
-**Side effects of a real mode change.** Both front-panel voltage limits are cleared, because their meaning (signed or not) changes. The limits remember the mode they were set in (`0x8832FE`); a `*RCL` into the other mode clears them too. When leaving AUTO, a pending signed trigger (`VTRIG_PEND` 5/7) becomes the stock pending value 1 with the same magnitude, and an idle opposite-sign `VTRIG` marker becomes a magnitude. Leaving AUTO via `NORM`/`REV` then programs that polarity.
+**Side effects of a direct mode change.** Both live voltage limits are cleared, because their meaning (signed or not) changes. `*RCL` instead compares the window's saved mode (`0x8832FE`) with the recalled mode. When leaving AUTO, a pending signed trigger (`VTRIG_PEND` 5/7) becomes the stock pending value 1 with the same magnitude, and an idle opposite-sign `VTRIG` marker becomes a magnitude. Leaving AUTO via `NORM`/`REV` then programs that polarity.
 
 **Measurements.** An acquisition started in manual mode is tagged *untagged* (3). Fetching it after switching to AUTO returns error 603 (as for a mixed sweep), because its polarity is unknown; start a new acquisition. In manual mode the tag is ignored and readings are never negated.
 
 ### Behaviour
 
-The right column applies only in AUTO with the option fitted.
+The right column applies only in AUTO with the option fitted. On patched firmware
+the [user window](#front-panel-voltage-window) also applies to immediate `VOLT`
+and panel edits in either mode.
 
 | Area | A.01.03, and A.02.03 in manual mode or without the option | A.02.03 in AUTO with Option 760 |
 |---|---|---|
@@ -398,7 +400,7 @@ The right column applies only in AUTO with the option fitted.
 | Front-panel meter V and I, each with MAX/MIN/HIGH/LOW | unchanged | Uses the current applied polarity for negation and mirroring, not the SCPI acquisition tag. |
 | `OUTP:REL:POL NORM\|REV\|AUTO` | `NORM`/`REV` stock; `AUTO` enters AUTO mode | `NORM`/`REV` leave AUTO (see above); `AUTO` again does nothing |
 
-`Vmax` is the nominal endpoint, not a strict cutoff. The stock validator allows about 10 ppm tolerance: at a nominal 20.475 V, `VOLT -20.4751` is accepted with Option 760. A rejected request returns `-222` without changing the setpoint or polarity.
+`Vmax` is the nominal endpoint, not a strict cutoff. The stock validator allows about 10 ppm tolerance: at a nominal 20.475 V, `VOLT -20.4751` is accepted in AUTO with Option 760 and no active lower limit. Model-range violations return `-222`; otherwise a conflict with an active limit returns `-221`. Neither changes the setpoint or polarity.
 
 The revision strings change in A.02.03 whether or not the option is fitted:
 
@@ -438,6 +440,8 @@ Each splice is one ROM word and the builder asserts its old value. The [generate
 | Purpose | Stock word addresses |
 |---|---|
 | SCPI immediate and triggered voltage setters/queries | `1DAD`, `1DB0`, `1D8F`, `1D92` |
+| `VOLT` group / `SYST:ERR?` text lookup / settings-conflict event | `1DCD`, `6FC0`, `F639..F63B` |
+| `DIAG:EEPR?` validator call / return to VLIM writer before unlock | `26DC`, `61B1` |
 | Trigger apply (`IMM`, `IMM`, `*TRG`) | `72AE`, `7306`, `77C2` |
 | Acquisition publication / applied relay change | `5613`, `5D5E` |
 | Scalar voltage success paths (DC, MAX, MIN, HIGH, LOW) | `5398`, `543C`, `5465`, `53EA`, `5413` |
@@ -463,16 +467,16 @@ Notes on the hooks:
 - The **front-panel object** is `{getter, setter, *min, *max}`:
   - The knob handler [`FUN_5FCB`](66332A/analysis/firmware.asm#L25397) calls the getter at `0x6011` **before** it reads `*+AR4(2)` (the min pointer) at `0x602A`, clamps, and calls the setter at `0x6041`.
   - This is why `sv_fp_get` rewrites the min pointer to `&−Vmax` on every call.
-  - The keypad handler [`FUN_488A`](66332A/analysis/firmware.asm#L19138) uses those physical bounds for in-field arrow steps. Enter goes to the panel setter; only that setter applies the user window before invoking the ordinary voltage programmer.
+  - The keypad handler [`FUN_488A`](66332A/analysis/firmware.asm#L19138) uses those physical bounds for in-field arrow steps. Enter goes to the panel setter, which clamps the value before invoking the ordinary voltage programmer.
 
 ### Front-panel voltage window
 
-See [usage and reset/recall behavior](README.md#front-panel-voltage-limits). The two new [menu descriptors](common/panel_menu.inc) use the VOLT formatter and its model mask, not the relay-option gate. The Protect key's list is still null-terminated; its two original entries are first. The original VOLT object is not shared by the calibration items. The [step hooks](common/panel_limits.inc) identify the actual getter before changing a value; other numeric editors keep their stock bounds.
+See [usage and reset/recall behaviour](README.md#2-front-panel-voltage-limits). The two new [menu descriptors](common/panel_menu.inc) use the VOLT formatter and its model mask, not the relay-option gate. The Protect key's list is still null-terminated; its two original entries are first. The original VOLT object is not shared by the calibration items. The [step hooks](common/panel_limits.inc) identify the actual getter before changing a value; other numeric editors keep their stock bounds.
 
 The eight reserved words are `0x8832F8` (active bits: LO=1, HI=2), `F9/FA` (user LO/HI), `FB` (physical minimum for the limit editors), `FC/FD` (flash start tick and active flag), `FE` (relay mode the limits were set in) and one spare word. Raw DSP floats plus separate active bits preserve small limits without a subtract/add round trip through `Vmax`; integer zero in RAM is **not** DSP floating-point zero.
 
 ```c
-model_lo = option760 ? -Vmax : 0;
+model_lo = auto_mode && option760 ? -Vmax : 0;
 lo = active_lo ? max(user_lo, model_lo) : model_lo;
 hi = active_hi ? max(user_hi, model_lo) : Vmax;
 // VOLT step with a window; for Enter, use the request as both old and requested.
@@ -485,6 +489,32 @@ The display task's ordinary refresh ORs `0x100` into the composed word for 1,000
 The reset vector runs the stock full RAM test before `.cinit`, leaving the active and flash flags zero. There are no stock initializers or direct variable references in the reserved span: the only literal pointers into it are the RAM-test end (unchanged) and heap ceiling (lowered by eight). The stock startup tables allocate nine task stacks (2,400 words), their descriptors/headers (144), the initial stack (300), one queue and its buffer (33), and semaphore/event/timer tables (91). After heap header overhead this leaves approximately 1,778 words on A and 1,719 on B. This is a startup estimate, not a measured runtime high-water mark.
 
 The front-panel `*RST` object (`0x880080`), SCPI reset and language switch all reach the common reset. Recall clears the limits if the restored relay mode differs from the one they were set in; otherwise it checks the restored signed immediate voltage after the 16-word copy. A staged trigger voltage does not participate.
+
+**SCPI.** The [new command tables](common/vlim_tables.inc) keep `LEV` as the
+default child of `VOLT` and insert `LIM` in lexical order. The [SCPI handlers](common/vlim_scpi.inc)
+share the panel's bounds and active bits without writing its edit buffer or flash
+timer. Only immediate `VOLT` checks the window, after model validation and before
+the first programming side effect. [Examples and exclusions](SCPI.md#voltage-limits).
+Neither stock error table contains `-221`. Internal event `-0x2400` indexes
+`{3, -221, 0}` at the stock negative-event base plus `3 * 0x2400` (`0xF639`
+on A, `0xF671` on B). The stock queue handles it as an execution error. The
+`SYST:ERR?` lookup supplies `Settings conflict` and delegates all other codes.
+
+**Preset persistence.** [vlim_store.inc](common/vlim_store.inc) snapshots four
+limit words with the stock state under the interrupt mask. After the stock write
+and STATE checksum it writes the [16-word extension](CALIBRATION_EXPORT.md#optional-vlim-preset-storage)
+at `0xC0 + 16*n` before releasing EEPROM lock 4. The additive binding uses the
+actual saved words, including any trigger-sign marker. A changed sum invalidates
+the extension; identical sums cannot distinguish different writes.
+
+Both normal recall and power-on `RCL0` pass the slot pointer in `AR4`. Only the
+four aligned slot addresses cause an extension read. A valid checksum, version
+`0x564C0001`, matching binding, active mask `0..3` and mode `0..1` restore the
+saved window before the compatibility checks above. Missing or invalid records
+leave the current window subject to those same checks. Power-on `RST` uses a
+separate payload and starts with no limits. The read-only `DIAG:EEPR?` hook
+accepts logical words through `0xFF`; it retains the calibration-mode gate and
+does not widen the validator shared with the write path.
 
 ### Patch routines (C reconstruction of `signed_voltage.s`)
 
@@ -511,7 +541,15 @@ int sv_apply(float v)                           /* SCPI VOLT and front-panel set
     return FUN_6799(mag);                       /* stores VSET, VTRIG if not pending, posts 0x10 and 8 */
 }
 
-int sv_volt_set(Param *p)          { if (ABSENT()) return FUN_667A(p);  return sv_apply(sv_pval(p)); }
+int sv_volt_set(Param *p)
+{
+    int signed_mode = sv_auto();
+    if (active_limits) {
+        int error = vl_check_request(p, signed_mode);  /* model first, then active bounds */
+        if (error) return error;
+    }
+    return signed_mode ? sv_apply(sv_pval(p)) : FUN_667A(p);
+}
 int sv_fp_set(float v)             { if (active_limits) v = panel_clamp(v); return ABSENT() ? FUN_6799(v) : sv_apply(v); }
 
 int sv_volt_q(Param *p, float *out)
@@ -632,6 +670,10 @@ Relative branches in the source use labels only. Absolute targets use `br`/`call
 
 ### Verification
 
+From the repository root, `python3 663xB/patch/verify/verify_a0204.py --a0203`
+runs both Ghidra scripts and the listing comparison with isolated settings and
+updates the saved results on success. Omit `--a0203` for the 663xB.
+
 Ghidra headless verification, from the `66332A/` directory. The project directory must not contain a path element starting with `.`. If the TMS320C3x extension is not installed in your Ghidra profile, point `XDG_CONFIG_HOME` at a directory (under your home, again without a `.` element) that contains `ghidra/ghidra_<version>_PUBLIC/Extensions/TMS320C3x` as a symlink to `ghidra/TMS320C3x`:
 
 ```sh
@@ -662,14 +704,14 @@ The saved outputs are in [patch/verify/results](66332A/patch/verify/results). Wi
    - Checks every hook word and its target symbol, and both version strings.
 
    ```text
-   HOOK 77c2 : CALL 0x0000d461 -> sv_trigger OK
+   HOOK 77c2 : CALL 0x0000d4b7 -> sv_trigger OK
    VERSION .cinit revision "A.02.03", COMP ROM? "A02 A03"
    RESULT PASS
    ```
 2. **Independent decoding cross-check** ([compare_listing.py](66332A/patch/verify/compare_listing.py)). Ghidra's decoding and GNU objdump's agree word for word, and every raw word equals the image:
 
    ```text
-   instructions compared: 669, data words (vtab and menu): 86, mismatches: 0
+   instructions compared: 879, data words (tables and menu): 183, mismatches: 0
    RESULT PASS
    ```
 3. **Emulation** ([EmulateA0203.java](66332A/patch/verify/EmulateA0203.java), [result](66332A/patch/verify/results/emulate_A0203.txt)).
@@ -678,7 +720,7 @@ The saved outputs are in [patch/verify/results](66332A/patch/verify/results). Wi
 
    *Machine state:* RAM is seeded from all 304 `.cinit` records, plus runtime values for `Vmax`, `VSET` and the other runtime words. Every CPU register is zeroed first. Any uninitialized read counts as a failure.
 
-   *Stubs:* the option probe, interrupt-mask entry, event posters, acquisition wait and aggregate, meter getters and state I/O. The panel tests run the stock numeric editor and knob handler; they model its integer divide/remainder helpers and stub the display formatter. They do not simulate ADC samples, physical keys, the display bus or EEPROM.
+   *Stubs:* the option probe, interrupt-mask entry, output events, acquisition wait and aggregate, meter getters and unrelated state I/O. The panel tests run the stock numeric editor and knob handler; they model its integer divide/remainder helpers and stub the display formatter. A 256-word EEPROM model sits behind the read/write wrappers. The harness does not simulate physical EEPROM timing, ADC samples, keys or the display bus.
 
    *Checked after every call:*
    - `R0`, `*out`, and a full RAM diff against the expected changes;
@@ -693,12 +735,12 @@ The saved outputs are in [patch/verify/results](66332A/patch/verify/results). Wi
    The [per-case results](66332A/patch/verify/results/emulate_A0203.txt) include stable NORM and REV fetches after reversal, mixed rejection even after switching back, and recovery on the next stable sweep. The five current scalar handlers are checked in NORM (unchanged result), in REV (negated and mirrored) and for a mixed sweep (error 603), and the current meter objects are checked to point at the patched getters. For each of the four immediate/staged polarity pairs the harness compares all 16 saved words, recalls the record, checks idle flags and `VOLT:TRIG?`, and saves it again. It also checks marked records without the option.
 
    ```text
-   INFO return-address corrections (CALL pushes inst_next in byte units): 2457
+   INFO return-address corrections (CALL pushes inst_next in byte units): 4201
    INFO memory faults: none
-   RESULT PASS (405 passed, 0 failed)
+   RESULT PASS (476 passed, 0 failed)
    ```
-   The [shared panel cases](66332A/patch/verify/PanelLimitChecks.java) exercise both option states: menu availability, ordered limits, Enter, arrows and knob detents inside and outside the window, the exact-bound/no-flash case, tick wrap and preservation of genuine protection. They also exercise the front-panel reset descriptor, signed recall, unrestricted SCPI `VOLT`, and the ordinary no-limit range error.
-4. **Image diff:** 797 changed words: 740 at `0xD400..0xD6E3`, plus the 57 splice, data and revision words in the [build log](66332A/patch/build/patch_log.txt). The stock image is unchanged.
+   The [shared cases](66332A/patch/verify/PanelLimitChecks.java) exercise panel editing, protection indications, SCPI lookup, decimal-token conversion and formatting, `-221`/`-222` queue responses, trigger and COMP exclusions, all four slots, legacy and invalid records, `RCL0`, reset and diagnostic bounds. The harness supplies tokens, not a raw GPIB byte stream.
+4. **Image diff:** 1,122 changed words. See the [build log](66332A/patch/build/patch_log.txt) for the patch extent, separate event record, splices and revision words. The stock image is unchanged.
 
 ### Limitations and open points
 
@@ -710,7 +752,7 @@ The saved outputs are in [patch/verify/results](66332A/patch/verify/results). Wi
 - **Min pointer at boot.** It keeps its `.cinit` value (0 V) until the `VOLT` getter has run once with the option present. Until then, an in-field arrow step is clamped at 0 V, the A.01.03 behaviour.
 - **Extra cost.**
   - **Serial probes:** each `VOLT`, `VOLT?`, `VOLT:TRIG`, `VOLT:TRIG?` and front-panel getter/setter call in AUTO mode runs one serial `0xCC` probe, even on units without the option. Manual mode reads only the state-record AUTO bit and does not probe. The getter runs on display refresh. The `MEAS`/meter wrappers do not probe. Caching the probe result is a possible improvement.
-  - **Stack and time under the interrupt mask:** save copies 16 words before restoring the mask. Task stack margins and interrupt latency have not been measured on hardware.
+  - **Stack and time under the interrupt mask:** save snapshots the 16 stock words and four limit fields before restoring the mask. The 16-word extension buffer is on the stack. Task stack margins, EEPROM write time and interrupt latency have not been measured on hardware.
 - **Not covered:** array and `ACDC` (RMS) readings, current settings, `CC+`/`CC-`, COMP `VSET`, calibration. Calibrate in NORM.
 - **External software.** Anything that checks the COMP `ROM?` reply (`B00 B00`) or the `*IDN?` revision will see the new values.
 
@@ -732,6 +774,8 @@ Follow the [programming workflow](ROM_PATCHING.md#assembly-and-patching-workflow
    7. Repeat with remote sense connected.
    8. `OUTP:REL:POL NORM` → manual NORM; `VOLT?` positive again.
 6. **Panel limits, with output disabled first, in AUTO:** check that `VLIM:LO -20.000` fits the display; check LO/HI ordering and both editor directions. Confirm bit `0x100` really is `Prot`, that exceeding a bound flashes for about a second, and that expiry never hides an existing protection indication. Repeat with no relay board using positive limits.
+7. **SCPI limits (not run on hardware):** with the output disabled and no load attached, clear old limits and errors. Run the [2–5 V example](SCPI.md#voltage-limits); confirm both endpoints work, `VOLT 6` gives `-221` and `VOLT 200` gives `-222`. Check `VOLT?`, polarity and any staged value remain unchanged on rejection. Verify panel edits via the queries and repeat with a negative lower bound in AUTO.
+8. **Presets (not run on hardware):** back up existing settings first. Using a disposable slot, save an in-window setpoint and limits, change them and recall. Check panel and SCPI agree. With a disposable slot 0 and output saved disabled, compare `RCL0` and `RST` power-on. Check the [VLIM export](CALIBRATION_EXPORT.md#export-formats-and-usage) and restore the original power-on configuration.
 
 ## Limits
 
@@ -753,7 +797,7 @@ Follow the [programming workflow](ROM_PATCHING.md#assembly-and-patching-workflow
 **ROM layout**
 - `.cinit` records start at `0xB877` (304 records).
 - RAM code: ROM `0xD271..0xD3F0` is copied to `0x87FE00`.
-- Free ROM: `0xD3F1..0xD3FF` and, in A.02.03, `0xD560..0xFFFF` (10,912 erased words).
+- Free ROM in A.02.03: `0xD3F1..0xD3FF`, `0xD826..0xF638` and `0xF63C..0xFFFF`. The `-221` event occupies `0xF639..0xF63B`.
 - Revision string `A.0x.03` at `0xBE2B..` (the changed digit is `0xBE2E`); COMP `ROM?` reply at `0xC546..0xC54C`, one character per word.
 
 **SCPI.** Handlers are dispatched by `CALLU R4` at `0x8E0E`. In a descriptor, the set handler is at +2 and the query handler at +5. `*OPT?` (`0x076C`) returns RAM `0x8803FA` as decimal.
