@@ -2,10 +2,10 @@
 
 > **Generated files.** This document links to files that are not distributed. They exist only after you regenerate them: the Ghidra project (`../HP663xB.gpr`/`.rep`), the exports in this directory (`firmware.asm`, `firmware.pseudo.c`, `fallback.pcode`, `functions.tsv`, `strings.tsv`, `diagnostics.tsv`), [`../patch/build/`](../patch/build) and [`../patch/verify/results/`](../patch/verify/results). See [Rebuild and verify](#rebuild-and-verify) and [Inspect the stock firmware](#inspect-the-stock-firmware).
 
-[663xB-A.02.04.BIN](../663xB-A.02.04.BIN) is an offline proof of concept built
-from [663xB-A.01.04.BIN](../663xB-A.01.04.BIN), not from the 66332A image.
-**It has not been flashed or tested on an instrument.** Both files are
-262,144 bytes (65,536 little-endian TMS320C32 words).
+[663xB-A.02.04.BIN](../663xB-A.02.04.BIN) is built offline from
+[663xB-A.01.04.BIN](../663xB-A.01.04.BIN), not from the 66332A image. It has
+been tested successfully on 663xB hardware. Both files are 262,144 bytes
+(65,536 little-endian TMS320C32 words).
 
 | Image | SHA-256 |
 |---|---|
@@ -148,9 +148,10 @@ recall-copy routines, and interrupt restore. The serial status transaction,
 interrupt-mask entry, event posting, state I/O and measurement sources are
 stubbed. It does **not** establish physical EEPROM behavior, boot acceptance,
 relay timing, sense wiring, physical keypad sign entry, or loaded-output
-behavior. Do not treat it as bench qualification. Keep the original EEPROM
-and dump; hardware validation should start with the output disabled and no
-load attached, with polarity confirmed independently before connecting a DUT.
+behavior. Do not treat those emulation results as bench qualification. Keep the
+original EEPROM and dump. Any further hardware validation should start with
+the output disabled and no load attached, with polarity confirmed independently
+before connecting a DUT.
 
 ## Inspect the stock firmware
 

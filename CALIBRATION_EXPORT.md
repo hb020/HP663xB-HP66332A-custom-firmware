@@ -200,8 +200,10 @@ firmware ROM in either of these same-family upgrades:
 These ranges are byte-for-byte identical within each ROM pair. At normal
 startup, the firmware checks each section against its own data checksum,
 not the ROM revision. Valid calibration constants, configuration settings,
-and existing saved states should therefore remain valid. This conclusion
-comes from the ROM images; neither upgrade has been bench-tested.
+and existing saved states should therefore remain valid. The 663xB A.02.04
+ROM has been tested successfully on 663xB hardware; the 66332A A.02.03 ROM
+has not been bench-tested. No separate before/after NVRAM comparison is
+recorded here.
 
 Before the swap, use [getnvram.py](getnvram.py) to export all five sections.
 After first boot, export again **in a different directory** so the second
